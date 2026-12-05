@@ -250,13 +250,18 @@ async function sendChat(text, { mode, onReply }) {
 
 function updateOrder(result) {
   order = result;
+  const paymentUrl = live && result.status === "awaiting_payment" && result.invoice_url;
   byId("shop-order").hidden = false;
   byId("shop-order-summary").textContent =
     `${result.packs} уп. · ${money.format(result.total_kopecks / 100)}`;
   const statusText = {
     order_created: "Заказ сохранён.",
-    awaiting_payment: "Счёт выставлен. Ожидается оплата.",
-    payment_confirmed: "Оплата подтверждена.",
+    awaiting_payment: live
+      ? paymentUrl
+        ? "Оплатите тестовый счёт на странице ЮKassa. Затем вернитесь сюда и проверьте статус."
+        : "ЮKassa зарегистрировала счёт, но ссылка на оплату недоступна."
+      : "Демонстрационный счёт готов. Нажмите «Имитировать оплату», чтобы завершить сценарий.",
+    payment_confirmed: live ? "Оплата подтверждена ЮKassa и записана в заказ 1С." : "Демонстрационная оплата завершена.",
     payment_sync: "ЮKassa подтвердила оплату. Повторите проверку, чтобы обновить 1С.",
     invoice_review: "Нужна сверка счёта в ЮKassa.",
     invoice_expired: "Срок действия счёта истёк.",
@@ -271,11 +276,18 @@ function updateOrder(result) {
     result.payment_id && live && `Платёж ${result.payment_id}.`,
   ].filter(Boolean).join(" ");
   const paymentLink = byId("shop-payment-link");
-  paymentLink.hidden = !result.invoice_url || result.status !== "awaiting_payment";
-  if (result.invoice_url) paymentLink.href = result.invoice_url;
+  paymentLink.hidden = !paymentUrl;
+  if (paymentUrl) paymentLink.href = paymentUrl;
+  else paymentLink.removeAttribute("href");
   if (live) liveOrderId = result.id;
-  byId("shop-invoice").hidden = result.status !== "order_created";
-  byId("shop-payment").hidden = !["awaiting_payment", "payment_sync"].includes(result.status);
+  const invoiceButton = byId("shop-invoice");
+  invoiceButton.textContent = live ? "Выставить счёт через MCP ЮKassa" : "Создать демонстрационный счёт";
+  invoiceButton.hidden = result.status !== "order_created";
+  const paymentButton = byId("shop-payment");
+  paymentButton.textContent = live ? "Проверить статус оплаты" : "Имитировать оплату";
+  paymentButton.classList.toggle("secondary", live);
+  paymentButton.hidden = !["awaiting_payment", "payment_sync"].includes(result.status);
+  byId("shop-demo-note").hidden = live;
   updateCartSummary();
   saveCart();
 }

@@ -338,7 +338,18 @@
 #shop-alternatives h3 { font-size: 20px; }
 .shop-order p { overflow-wrap: anywhere; }
 #shop-save { margin-top: 13px; }
-#shop-payment-link:not([hidden]) { display: inline-block; margin: 8px 0; }
+#shop-payment-link:not([hidden]) {
+  display: block;
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #682e28;
+  color: #fff;
+  text-align: center;
+  font-weight: 700;
+  text-decoration: none;
+}
+#shop-payment-link:hover { background: #572620; }
 
 .storefront .shop-help {
   --chat-surface: #fff;
