@@ -26,6 +26,7 @@ def demo_page() -> FileResponse:
 
 @app.get("/", include_in_schema=False)
 @app.get("/shop", include_in_schema=False)
+@app.get("/cart", include_in_schema=False)
 def shop_page() -> FileResponse:
     return FileResponse(web_dir / "shop.html")
 
@@ -130,6 +131,7 @@ live_router = APIRouter(
 
 
 @live_router.get("/")
+@live_router.get("/cart")
 def live_page() -> FileResponse:
     return FileResponse(web_dir / "shop.html", headers={"Cache-Control": "no-store"})
 

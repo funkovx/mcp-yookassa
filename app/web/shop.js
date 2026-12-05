@@ -5,20 +5,83 @@ const plurals = new Intl.PluralRules("ru-RU");
 const feedback = byId("shop-feedback");
 const helper = byId("shop-help");
 const basket = byId("shop-basket");
-const productsBySku = new Map();
 const catalog = byId("shop-catalog");
 const log = byId("shop-messages");
 const historyPanel = log.parentElement;
 const send = byId("shop-chat").querySelector("button");
 const aiMode = byId("shop-ai");
 const live = location.pathname.startsWith("/live/");
+const shopUrl = live ? "/live/" : "/";
+const cartUrl = live ? "/live/cart" : "/cart";
 const ordersPath = live ? "/live/orders" : "/demo/orders";
 const chatPath = live ? "/live/chat" : "/shop/chat";
-const lastOrderKey = "red-live-order";
+const cartKey = live ? "red-live-cart" : "red-demo-cart";
 let draft = {};
+let currentQuote = null;
 let quoteId = null;
 let order = null;
+let liveOrderId = null;
 let pending = false;
+
+function showPage(moveFocus = false) {
+  const isCart = location.pathname === cartUrl;
+  basket.hidden = !isCart;
+  byId("shop-catalog-page").hidden = isCart;
+  byId("shop-cart-open").setAttribute("aria-current", isCart ? "page" : "false");
+  document.title = isCart ? "Корзина · ReD" : "Стройматериалы · ReD";
+  if (moveFocus) {
+    byId(isCart ? "shop-basket-title" : "catalog-title").focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+}
+
+function navigateShop(path) {
+  if (location.pathname !== path) window.history.pushState(null, "", path);
+  if (helper.open) helper.close();
+  if (path === shopUrl) renderCatalog();
+  showPage(true);
+}
+
+for (const link of document.querySelectorAll("[data-shop-page]")) {
+  const path = link.dataset.shopPage === "cart" ? cartUrl : shopUrl;
+  link.href = path;
+  link.addEventListener("click", (event) => {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigateShop(path);
+  });
+}
+window.addEventListener("popstate", () => {
+  if (helper.open) helper.close();
+  if (location.pathname !== cartUrl) renderCatalog();
+  showPage(true);
+});
+
+function saveCart() {
+  try {
+    sessionStorage.setItem(cartKey, JSON.stringify({
+      draft, quote: currentQuote, quoteId, liveOrderId, order: live ? null : order,
+    }));
+  } catch {
+    // The running storefront remains usable when storage is disabled.
+  }
+}
+
+function restoreCart() {
+  let saved;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(cartKey));
+    if (live) liveOrderId = saved?.liveOrderId || sessionStorage.getItem("red-live-order");
+  } catch {
+    return;
+  }
+  if (!saved) return;
+  draft = saved.draft || {};
+  if (saved.quote?.requested && Array.isArray(saved.quote.alternatives)) {
+    showQuote(saved.quote, saved.quoteId || null);
+  }
+  if (!live && saved.order) updateOrder(saved.order);
+}
 
 async function request(path, method = "GET", data) {
   const options = { method };
@@ -56,9 +119,12 @@ function message(text, isBuyer = false) {
 
 function setBusy(value) {
   pending = value;
-  const fixed = [send, byId("shop-save"), byId("shop-invoice"), byId("shop-payment"), byId("shop-quantity").querySelector("button")];
+  const fixed = [send, byId("shop-save"), byId("shop-invoice"), byId("shop-payment"), byId("shop-remove"), byId("shop-packs")];
   const dynamic = document.querySelectorAll("#shop-catalog button, #shop-alternatives button");
   for (const control of [...fixed, ...dynamic]) control.disabled = value;
+  const packs = Number(byId("shop-packs").value);
+  byId("shop-quantity-down").disabled = value || packs <= 1;
+  byId("shop-quantity-up").disabled = value || packs >= 1000;
 }
 
 async function action(work, status = feedback) {
@@ -83,7 +149,19 @@ function packageCount(count) {
   return `${count} ${{one: "упаковки", few: "упаковок", many: "упаковок"}[plurals.select(count)]}`;
 }
 
-function showQuote(quote) {
+function updateCartSummary() {
+  const line = currentQuote?.requested;
+  const summaryLine = line || order;
+  byId("shop-basket-empty").hidden = Boolean(line);
+  byId("shop-cart-summary").hidden = !summaryLine;
+  byId("shop-cart-warning").hidden = line?.status !== "insufficient_stock";
+  byId("shop-save").hidden = !quoteId;
+  if (!summaryLine) return;
+  byId("shop-cart-summary-count").textContent = `${line ? line.required_packs : order.packs} уп.`;
+  byId("shop-cart-total-price").textContent = money.format(summaryLine.total_kopecks / 100);
+}
+
+function showQuote(quote, id = quote.requested.status === "available" ? crypto.randomUUID() : null) {
   const line = quote.requested;
   const canSave = line.status === "available";
   const stats = element("dl", "", "shop-cart-stats");
@@ -96,17 +174,20 @@ function showQuote(quote) {
   const reserve = Number(draft.reserve_percent);
   const details = byId("shop-quote-details");
   details.replaceChildren(
-    element("h3", cartName(line.product)),
+    element("p", `Арт. ${line.product.sku}`, "shop-cart-article"),
+    element("h3", line.product.name),
     element("p", reserve ? `${area} + ${reserve}% запаса` : area, "shop-cart-meta"),
     stats,
   );
+  byId("shop-cart-image").replaceChildren(productPhoto(tileCards[line.product.sku] || {}));
   if (!canSave) {
     const shortage = line.required_packs - line.product.stock_packs;
     details.append(element("p", `Не хватает ${packageCount(shortage)}`, "shop-shortage"));
   }
   byId("shop-find-alternative").hidden = quote.alternatives.length === 0;
-  byId("shop-quantity").hidden = !canSave;
   byId("shop-packs").value = line.required_packs;
+  byId("shop-quantity-down").disabled = pending || line.required_packs <= 1;
+  byId("shop-quantity-up").disabled = pending || line.required_packs >= 1000;
   byId("shop-alternatives").replaceChildren(...quote.alternatives.map((alternative) => {
     const card = element("article", "");
     card.append(
@@ -119,11 +200,21 @@ function showQuote(quote) {
   if (!canSave && quote.alternatives.length === 0) {
     byId("shop-alternatives").replaceChildren(element("p", "Подходящей замены в каталоге нет."));
   }
-  quoteId = canSave ? crypto.randomUUID() : null;
-  byId("shop-save").hidden = !canSave;
+  currentQuote = quote;
+  quoteId = id;
   byId("shop-quote").hidden = false;
   byId("shop-quote-link").hidden = false;
-  byId("shop-basket-empty").hidden = true;
+  updateCartSummary();
+  saveCart();
+}
+
+function clearQuote() {
+  currentQuote = null;
+  quoteId = null;
+  byId("shop-quote").hidden = true;
+  byId("shop-quote-link").hidden = true;
+  updateCartSummary();
+  saveCart();
 }
 
 async function sendChat(text, { mode, onReply }) {
@@ -139,10 +230,7 @@ async function sendChat(text, { mode, onReply }) {
     draft = reply.draft;
     message(reply.message);
     if (!changed && !reply.ready_to_quote) return;
-    quoteId = null;
-    byId("shop-quote").hidden = true;
-    byId("shop-quote-link").hidden = true;
-    byId("shop-basket-empty").hidden = Boolean(order);
+    clearQuote();
     if (reply.ready_to_quote) showQuote(await request("/quotes", "POST", draft));
   }, byId("shop-chat-feedback"));
 }
@@ -150,7 +238,6 @@ async function sendChat(text, { mode, onReply }) {
 function updateOrder(result) {
   order = result;
   byId("shop-order").hidden = false;
-  byId("shop-basket-empty").hidden = true;
   byId("shop-order-summary").textContent =
     `${result.packs} уп. · ${money.format(result.total_kopecks / 100)}`;
   const statusText = {
@@ -173,9 +260,11 @@ function updateOrder(result) {
   const paymentLink = byId("shop-payment-link");
   paymentLink.hidden = !result.invoice_url || result.status !== "awaiting_payment";
   if (result.invoice_url) paymentLink.href = result.invoice_url;
-  if (live) sessionStorage.setItem(lastOrderKey, result.id);
+  if (live) liveOrderId = result.id;
   byId("shop-invoice").hidden = result.status !== "order_created";
   byId("shop-payment").hidden = !["awaiting_payment", "payment_sync"].includes(result.status);
+  updateCartSummary();
+  saveCart();
 }
 
 byId("shop-chat").addEventListener("submit", (event) => {
@@ -192,11 +281,17 @@ byId("shop-chat").addEventListener("submit", (event) => {
   });
 });
 byId("shop-find-alternative").addEventListener("click", () => byId("shop-alternatives").querySelector("button")?.focus());
+byId("shop-remove").addEventListener("click", () => {
+  if (pending) return;
+  draft = {};
+  clearQuote();
+  byId("shop-basket-title").focus();
+});
 byId("shop-save").addEventListener("click", () => action(async () => {
   if (!quoteId) return;
-  updateOrder(await request(`${ordersPath}/${quoteId}`, "PUT", draft));
+  const result = await request(`${ordersPath}/${quoteId}`, "PUT", draft);
   quoteId = null;
-  byId("shop-save").hidden = true;
+  updateOrder(result);
 }));
 byId("shop-invoice").addEventListener("click", () => action(async () => {
   updateOrder(await request(`${ordersPath}/${order.id}/invoice`, "POST"));
@@ -214,8 +309,8 @@ function setCartDraft(nextDraft) {
 }
 
 function addProduct(product) {
-  const count = draft.sku === product.sku ? Number(byId("shop-packs").value || 0) + 1 : 1;
-  if (!basket.open) basket.showModal();
+  const count = currentQuote?.requested.product.sku === product.sku ? currentQuote.requested.required_packs + 1 : 1;
+  navigateShop(cartUrl);
   return setCartDraft({
     sku: product.sku,
     area_m2: (Number(product.pack_area_m2) * count).toFixed(2),
@@ -223,16 +318,31 @@ function addProduct(product) {
   });
 }
 
+function changeQuantity(packs) {
+  const line = currentQuote?.requested;
+  if (!line || packs === line.required_packs || pending) return;
+  if (!Number.isInteger(packs) || packs < 1 || packs > 1000) {
+    packsInput.value = line.required_packs;
+    feedback.textContent = "Введите количество от 1 до 1000 упаковок.";
+    return;
+  }
+  return setCartDraft({
+    sku: line.product.sku,
+    area_m2: (Number(line.product.pack_area_m2) * packs).toFixed(2),
+    reserve_percent: 0,
+  }).finally(() => {
+    packsInput.value = currentQuote.requested.required_packs;
+  });
+}
+
+const packsInput = byId("shop-packs");
 byId("shop-quantity").addEventListener("submit", (event) => {
   event.preventDefault();
-  const product = productsBySku.get(draft.sku);
-  if (!product) return;
-  setCartDraft({
-    sku: product.sku,
-    area_m2: (Number(product.pack_area_m2) * Number(byId("shop-packs").value)).toFixed(2),
-    reserve_percent: 0,
-  });
+  changeQuantity(packsInput.valueAsNumber);
 });
+packsInput.addEventListener("change", () => changeQuantity(packsInput.valueAsNumber));
+byId("shop-quantity-down").addEventListener("click", () => changeQuantity(packsInput.valueAsNumber - 1));
+byId("shop-quantity-up").addEventListener("click", () => changeQuantity(packsInput.valueAsNumber + 1));
 
 async function loadChatConfig() {
   try {
@@ -264,7 +374,7 @@ for (const trigger of helpTriggers) {
 }
 helper.addEventListener("close", () => {
   for (const control of helpTriggers) control.setAttribute("aria-expanded", "false");
-  if (!basket.open && (helper.contains(document.activeElement) || document.activeElement === document.body)) {
+  if (helper.contains(document.activeElement) || document.activeElement === document.body) {
     helpOpener?.focus();
   }
 });
@@ -274,11 +384,6 @@ helper.addEventListener("keydown", (event) => {
     helpOpener?.focus();
   }
 });
-byId("shop-quote-link").addEventListener("click", () => {
-  helper.close();
-  basket.showModal();
-});
-
 const categoryGroups = [
   ["Строительство", ["Кирпич и блоки", "Утеплители", "Пиломатериалы", "Кровля и фасад", "Сухие смеси", "Гидроизоляция"]],
   ["Отделка", ["Плитка", "Краски и грунтовки", "Напольные покрытия", "Листовые материалы"]],
@@ -319,6 +424,11 @@ let applied = new FormData(filterForm);
 let category = "";
 let sort = "default";
 let storefrontProducts = [];
+const searchInput = byId("shop-search-input");
+
+function normalizeSearch(text) {
+  return text.toLocaleLowerCase("ru-RU").replaceAll("ё", "е");
+}
 
 function categoryButton(value, label = value) {
   const control = element("button", label);
@@ -366,11 +476,14 @@ function matchingProducts(filters) {
   const selected = filters.getAll("category");
   const min = filters.get("min");
   const max = filters.get("max");
+  const terms = normalizeSearch(searchInput.value).trim().split(/\s+/).filter(Boolean);
   return storefrontProducts.filter((product) => {
     const categoryMatches = !selected.length || selected.includes(product.category);
+    const searchable = normalizeSearch([product.title, product.name, product.category, product.sku].join(" "));
     const price = product.pack_price_kopecks / 100;
     return categoryMatches && (!min || price >= Number(min)) && (!max || price <= Number(max))
-      && (!filters.has("in-stock") || product.stock_packs > 0);
+      && (!filters.has("in-stock") || product.stock_packs > 0)
+      && terms.every((term) => searchable.includes(term));
   });
 }
 
@@ -384,8 +497,7 @@ function selectSample(product) {
   byId("shop-sample").showModal();
 }
 
-function productCard(product) {
-  const item = element("article", "", "shop-product");
+function productPhoto(product) {
   const photo = element("div", "", "shop-product-image");
   if (product.photo) photo.dataset.catalogPhoto = product.photo;
   if (product.image) {
@@ -395,6 +507,11 @@ function productCard(product) {
     img.alt = "";
     photo.append(img);
   }
+  return photo;
+}
+
+function productCard(product) {
+  const item = element("article", "", "shop-product");
   const title = element("h3", product.title);
   if (product.mobileTitle) {
     title.replaceChildren(element("span", product.title, "desktop-title"), element("span", product.mobileTitle, "mobile-title"));
@@ -408,7 +525,7 @@ function productCard(product) {
   );
   const choose = button("Выбрать", () => product.sku ? addProduct(product) : selectSample(product));
   choose.setAttribute("aria-label", `Выбрать: ${product.title}`);
-  item.append(photo, body, choose);
+  item.append(productPhoto(product), body, choose);
   return item;
 }
 
@@ -419,7 +536,7 @@ function renderCatalog() {
   if (sort === "name") items.sort((a, b) => a.title.localeCompare(b.title, "ru"));
   catalog.replaceChildren(...items.map(productCard));
   byId("shop-catalog-count").textContent = productCount(items.length);
-  byId("shop-catalog-status").textContent = items.length ? "" : "В этом разделе пока нет товаров по выбранным условиям.";
+  byId("shop-catalog-status").textContent = items.length ? "" : "Товары по заданным условиям не найдены.";
   for (const control of categoryButtons) control.setAttribute("aria-pressed", String(control.dataset.category === category));
 }
 
@@ -450,7 +567,20 @@ for (const control of byId("shop-sort").querySelectorAll("[data-sort]")) {
   });
 }
 
-byId("shop-cart-open").addEventListener("click", () => basket.showModal());
+searchInput.addEventListener("input", () => {
+  if (basket.hidden) renderCatalog();
+});
+byId("shop-search").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!basket.hidden) {
+    filterForm.reset();
+    applied = new FormData(filterForm);
+    category = "";
+    navigateShop(shopUrl);
+    return;
+  }
+  renderCatalog();
+});
 byId("shop-sections-open").addEventListener("click", () => sectionsDialog.showModal());
 byId("shop-filters-open").addEventListener("click", () => {
   for (const input of filterForm.elements) {
@@ -464,9 +594,7 @@ byId("shop-filters-open").addEventListener("click", () => {
 async function loadCatalog() {
   try {
     const products = await request("/catalog");
-    const tiles = products.map((product) => {
-      productsBySku.set(product.sku, product);
-      return {
+    const tiles = products.map((product) => ({
         ...product,
         title: product.name,
         category: "Плитка",
@@ -475,8 +603,7 @@ async function loadCatalog() {
         size: `${decimal.format(product.pack_area_m2)} м²`,
         stockUnit: "уп.",
         ...tileCards[product.sku],
-      };
-    });
+    }));
     storefrontProducts = [
       ...tiles.filter((tile) => tile.sku === "TILE-GRAY"),
       ...samples.slice(0, 2),
@@ -490,12 +617,13 @@ async function loadCatalog() {
 }
 
 aiMode.checked = false;
+showPage();
+restoreCart();
 loadCatalog();
 loadChatConfig();
 
 if (live) {
   byId("shop-payment").textContent = "Проверить оплату";
   byId("shop-footer").textContent = "Заказы записываются в тестовую 1С. Счета выставляются в тестовом магазине ЮKassa.";
-  const previous = sessionStorage.getItem(lastOrderKey);
-  if (previous) action(async () => updateOrder(await request(`${ordersPath}/${previous}`)));
+  if (liveOrderId) action(async () => updateOrder(await request(`${ordersPath}/${liveOrderId}`)));
 }
