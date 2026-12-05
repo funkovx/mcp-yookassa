@@ -142,7 +142,7 @@ async function action(work, status = feedback) {
 }
 
 function cartName(product) {
-  return product.name.replace(/ плитка$/, "");
+  return tileCards[product.sku]?.title ?? product.name;
 }
 
 function packageCount(count) {
@@ -152,9 +152,12 @@ function packageCount(count) {
 function updateCartSummary() {
   const line = currentQuote?.requested;
   const summaryLine = line || order;
-  byId("shop-basket-empty").hidden = Boolean(line);
+  const isShortage = line?.status === "insufficient_stock";
+  byId("shop-basket-title").textContent = isShortage && !order ? "Расчёт плитки" : "Корзина";
+  byId("shop-cart-total-title").textContent = isShortage ? "Справочная сумма" : "Итого";
+  byId("shop-basket-empty").hidden = Boolean(summaryLine);
   byId("shop-cart-summary").hidden = !summaryLine;
-  byId("shop-cart-warning").hidden = line?.status !== "insufficient_stock";
+  byId("shop-cart-warning").hidden = !isShortage;
   byId("shop-save").hidden = !quoteId;
   if (!summaryLine) return;
   byId("shop-cart-summary-count").textContent = `${line ? line.required_packs : order.packs} уп.`;
@@ -168,14 +171,15 @@ function showQuote(quote, id = quote.requested.status === "available" ? crypto.r
   stats.append(
     element("dt", "Нужно"), element("dd", `${line.required_packs} уп.`),
     element("dt", "В наличии"), element("dd", `${line.product.stock_packs} уп.`),
-    element("dt", "Расчётная сумма"), element("dd", money.format(line.total_kopecks / 100)),
+    element("dt", canSave ? "Расчётная сумма" : "Цена за нужное количество"),
+    element("dd", money.format(line.total_kopecks / 100)),
   );
   const area = `${decimal.format(draft.area_m2)} м²`;
   const reserve = Number(draft.reserve_percent);
   const details = byId("shop-quote-details");
   details.replaceChildren(
     element("p", `Арт. ${line.product.sku}`, "shop-cart-article"),
-    element("h3", line.product.name),
+    element("h3", cartName(line.product)),
     element("p", reserve ? `${area} + ${reserve}% запаса` : area, "shop-cart-meta"),
     stats,
   );
@@ -201,8 +205,9 @@ function showQuote(quote, id = quote.requested.status === "available" ? crypto.r
     byId("shop-alternatives").replaceChildren(element("p", "Подходящей замены в каталоге нет."));
   }
   currentQuote = quote;
-  quoteId = id;
+  quoteId = canSave ? id : null;
   byId("shop-quote").hidden = false;
+  byId("shop-quote-link").textContent = canSave ? "К корзине" : "Посмотреть расчёт";
   byId("shop-quote-link").hidden = false;
   updateCartSummary();
   saveCart();
@@ -231,7 +236,15 @@ async function sendChat(text, { mode, onReply }) {
     message(reply.message);
     if (!changed && !reply.ready_to_quote) return;
     clearQuote();
-    if (reply.ready_to_quote) showQuote(await request("/quotes", "POST", draft));
+    if (reply.ready_to_quote) {
+      const quote = await request("/quotes", "POST", draft);
+      showQuote(quote);
+      const line = quote.requested;
+      if (line.status === "insufficient_stock") {
+        message(`${cartName(line.product)} · нужно ${line.required_packs} уп., в наличии ${line.product.stock_packs} уп. `
+          + (quote.alternatives.length ? "Доступные замены есть в расчёте." : "Замены на эту площадь сейчас нет."));
+      }
+    }
   }, byId("shop-chat-feedback"));
 }
 
