@@ -129,7 +129,7 @@ ORDER_ENTITY = "Document_ЗаказПокупателя"
 ORDER_FIELDS = "Ref_Key,Number,Posted,СуммаДокумента,Комментарий,ИдентификаторПлатежа,Запасы"
 TEMPLATE_FIELDS = (
     "Организация_Key", "Контрагент_Key", "Договор_Key", "ВалютаДокумента_Key",
-    "ВидОперации", "ВидЦен_Key", "СтруктурнаяЕдиница_Key", "НалогообложениеНДС",
+    "ВидОперации", "ВидЦен_Key", "НалогообложениеНДС",
     "НДСВключатьВСтоимость",
 )
 
@@ -157,14 +157,20 @@ def order_comment(order_id):
     return f"ReD {order_id}"
 
 
+def onec_incoming_number(order_id):
+    return "RED" + UUID(str(order_id)).hex[:16]
+
+
 def find_onec_order(order_id):
     result = onec(ORDER_ENTITY, {
-        "$filter": f"Комментарий eq '{order_comment(order_id)}'",
+        "$filter": f"НомерВходящегоДокумента eq '{onec_incoming_number(order_id)}'",
         "$select": ORDER_FIELDS,
         "$top": 2,
     }).get("value", [])
     if len(result) > 1:
         raise IntegrationError("Найдено несколько заказов 1С")
+    if result and result[0].get("Комментарий") != order_comment(order_id):
+        raise IntegrationError("Номер заказа 1С связан с другим заказом")
     return result[0] if result else None
 
 
@@ -196,6 +202,7 @@ def onec_payload(order_id, product: Product, packs, total):
     payload.update({
         "Date": datetime.now(timezone(timedelta(hours=3))).strftime("%Y-%m-%dT%H:%M:%S"),
         "Posted": False, "Комментарий": order_comment(order_id),
+        "НомерВходящегоДокумента": onec_incoming_number(order_id),
         "ИспользоватьТовары": True, "СуммаДокумента": total / 100, "Запасы": [line],
     })
     return payload
