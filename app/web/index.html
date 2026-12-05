@@ -4,72 +4,90 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
-  <title>Расчёт плитки · ReD</title>
+  <title>Оформление заказа · ReD</title>
   <link rel="stylesheet" href="/assets/demo.css">
   <script src="/assets/demo.js" defer></script>
 </head>
 <body>
-  <main>
-    <header>
-      <p class="mode">ReD <span>Демонстрационный режим</span></p>
-      <h1>Расчёт плитки<span class="accent">.</span></h1>
-      <p class="intro">Рассчитайте количество упаковок и проверьте наличие.</p>
+  <header class="site-header">
+    <div class="shell site-header-inner">
+      <p class="brand">ReD <span>Магазин покрытий</span></p>
+      <p class="mode">Демонстрационный режим</p>
+    </div>
+  </header>
+
+  <main class="shell">
+    <header class="page-header">
+      <h1>Оформление заказа</h1>
+      <p>Проверьте, сколько плитки нужно и что есть в наличии.</p>
     </header>
 
     <div class="workspace">
-      <section class="panel" aria-labelledby="form-title">
+      <section class="panel parameters" aria-labelledby="form-title">
         <h2 id="form-title">Параметры заказа</h2>
-        <form id="quote-form">
+        <form id="quote-form" novalidate>
           <fieldset id="fields" disabled>
             <label for="sku">Плитка</label>
             <select id="sku" name="sku" required></select>
             <div class="inputs">
               <div>
                 <label for="area">Площадь, м²</label>
-                <input id="area" name="area" type="number" min="0.01" max="10000" step="0.01" value="18" required>
+                <input id="area" name="area" type="number" min="0.01" max="10000" step="0.01" value="18" inputmode="decimal" aria-describedby="area-error" required>
+                <p id="area-error" class="field-error" aria-live="polite"></p>
               </div>
               <div>
                 <label for="reserve">Запас, %</label>
-                <input id="reserve" name="reserve" type="number" min="0" max="100" step="0.01" value="10" required>
+                <input id="reserve" name="reserve" type="number" min="0" max="100" step="0.01" value="10" inputmode="decimal" aria-describedby="reserve-error" required>
+                <p id="reserve-error" class="field-error" aria-live="polite"></p>
               </div>
             </div>
-            <button type="submit">Рассчитать</button>
+            <button class="primary-button" type="submit">Рассчитать</button>
           </fieldset>
         </form>
       </section>
 
-      <section class="panel result" aria-labelledby="result-title">
-        <h2 id="result-title" tabindex="-1">Результат</h2>
-        <p id="status" role="status">Загружаем каталог…</p>
-        <div id="quote" hidden>
-          <p id="product-name" class="product"></p>
-          <dl>
-            <div><dt>Площадь с запасом</dt><dd id="target-area"></dd></div>
-            <div><dt>Нужно упаковок</dt><dd id="packs"></dd></div>
-            <div><dt>Есть упаковок</dt><dd id="stock"></dd></div>
-            <div><dt>Хватит на</dt><dd id="coverage"></dd></div>
-          </dl>
-          <p class="total"><span id="price-label"></span><strong id="price"></strong></p>
-          <button type="button" id="create-order" hidden>Сохранить заказ</button>
-          <div id="alternatives" hidden>
-            <h3>Доступные варианты</h3>
-            <ul id="alternative-list"></ul>
+      <div class="checkout">
+        <section class="panel result" aria-labelledby="result-title">
+          <h2 id="result-title" tabindex="-1">Корзина</h2>
+          <p id="status" class="notice" role="status">Загружаем каталог…</p>
+          <div id="quote" hidden>
+            <div class="basket">
+              <p id="product-name" class="product"></p>
+              <dl class="basket-details">
+                <div><dt>Площадь с запасом</dt><dd id="target-area"></dd></div>
+                <div><dt>Хватит на</dt><dd id="coverage"></dd></div>
+                <div><dt>Нужно упаковок</dt><dd id="packs"></dd></div>
+                <div><dt>Есть упаковок</dt><dd id="stock"></dd></div>
+              </dl>
+              <p class="total"><span id="price-label"></span><strong id="price"></strong></p>
+              <button class="primary-button" type="button" id="create-order" hidden>Сохранить заказ</button>
+            </div>
+            <div id="alternatives" hidden>
+              <h3>Доступные замены</h3>
+              <ul id="alternative-list"></ul>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <section class="panel order-panel" aria-labelledby="order-title">
+          <h2 id="order-title">Заказ и оплата</h2>
+          <ol class="timeline">
+            <li aria-current="step">
+              <div><h3>Сохранение заказа</h3><p id="order-step">Сначала рассчитайте корзину с доступным остатком.</p></div>
+            </li>
+            <li>
+              <div><h3>Счёт ЮKassa</h3><p id="invoice-step">Счёт пока не выставлен.</p></div>
+              <button class="primary-button" type="button" id="issue-invoice" hidden>Выставить счёт</button>
+            </li>
+            <li>
+              <div><h3>Подтверждение оплаты</h3><p id="payment-step">Оплата пока не подтверждена.</p></div>
+              <button class="primary-button" type="button" id="simulate-payment" hidden>Подтвердить оплату</button>
+            </li>
+          </ol>
+          <p id="order-status" class="notice" role="status" tabindex="-1"></p>
+        </section>
+      </div>
     </div>
-    <section class="panel order-panel" aria-labelledby="order-title">
-      <h2 id="order-title">Заказ и оплата</h2>
-      <ol class="timeline">
-        <li><div><h3>1С · заказ покупателя</h3><p id="order-step">Сначала рассчитайте корзину с доступным остатком.</p></div></li>
-        <li><div><h3>ЮKassa · счёт</h3><p id="invoice-step">Счёт пока не выставлен.</p></div>
-          <button type="button" id="issue-invoice" hidden>Выставить счёт</button></li>
-        <li><div><h3>Менеджер · подтверждение</h3><p id="payment-step">Оплата пока не подтверждена.</p></div>
-          <button type="button" id="simulate-payment" hidden>Подтвердить оплату</button></li>
-      </ol>
-      <p id="order-status" role="status"></p>
-    </section>
-    <footer>Цены и остатки берутся из локального каталога. Счета и платежи сохраняются только в демо.</footer>
   </main>
 </body>
 </html>
