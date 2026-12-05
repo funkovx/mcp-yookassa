@@ -1,0 +1,11 @@
+services:
+  demo:
+    build: .
+    ports:
+      - "127.0.0.1:18000:8000"
+    volumes:
+      - demo-data:/data
+    restart: unless-stopped
+
+volumes:
+  demo-data:

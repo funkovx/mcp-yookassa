@@ -1,0 +1,99 @@
+from decimal import ROUND_CEILING, Decimal
+from pathlib import Path
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+
+from .catalog import CATALOG, Product
+from .orders import DemoOrder, create_order, issue_invoice, simulate_payment
+
+app = FastAPI(title="PayRescue AI")
+web_dir = Path(__file__).with_name("web")
+app.mount("/assets", StaticFiles(directory=web_dir), name="assets")
+
+
+@app.get("/", include_in_schema=False)
+def demo_page() -> FileResponse:
+    return FileResponse(web_dir / "index.html")
+
+
+class QuoteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sku: Annotated[str, Field(min_length=1, max_length=64)]
+    area_m2: Annotated[Decimal, Field(gt=0, le=10_000, decimal_places=2)]
+    reserve_percent: Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
+
+
+class QuoteLine(BaseModel):
+    product: Product
+    required_packs: int
+    coverage_m2: Decimal
+    total_kopecks: int
+    status: Literal["available", "insufficient_stock"]
+
+
+class QuoteResponse(BaseModel):
+    source: Literal["demo_catalog"] = "demo_catalog"
+    currency: Literal["RUB"] = "RUB"
+    target_area_m2: Decimal
+    requested: QuoteLine
+    alternatives: list[QuoteLine]
+
+
+def calculate_line(product: Product, target_area: Decimal) -> QuoteLine:
+    packs = int((target_area / product.pack_area_m2).to_integral_value(rounding=ROUND_CEILING))
+    return QuoteLine(
+        product=product,
+        required_packs=packs,
+        coverage_m2=product.pack_area_m2 * packs,
+        total_kopecks=product.pack_price_kopecks * packs,
+        status="available" if packs <= product.stock_packs else "insufficient_stock",
+    )
+
+
+@app.get("/catalog")
+def read_catalog() -> list[Product]:
+    return list(CATALOG.values())
+
+
+@app.post("/quotes")
+def create_quote(request: QuoteRequest) -> QuoteResponse:
+    product = CATALOG.get(request.sku)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Артикул не найден в каталоге")
+
+    target_area = request.area_m2 * (1 + request.reserve_percent / 100)
+    requested = calculate_line(product, target_area)
+    alternatives = []
+    if requested.status == "insufficient_stock":
+        for candidate in CATALOG.values():
+            if candidate.sku == product.sku or candidate.use_case != product.use_case:
+                continue
+            line = calculate_line(candidate, target_area)
+            if line.status == "available":
+                alternatives.append(line)
+
+    return QuoteResponse(target_area_m2=target_area, requested=requested, alternatives=alternatives)
+
+
+@app.put("/demo/orders/{order_id}")
+def save_demo_order(order_id: UUID, request: QuoteRequest) -> DemoOrder:
+    line = create_quote(request).requested
+    if line.status != "available":
+        raise HTTPException(409, "Для этой корзины недостаточно товара")
+    return create_order(order_id, line.product.sku, line.required_packs, line.total_kopecks)
+
+
+@app.post("/demo/orders/{order_id}/invoice")
+def issue_demo_invoice(order_id: UUID) -> DemoOrder:
+    return issue_invoice(order_id)
+
+
+@app.post("/demo/orders/{order_id}/simulate-payment")
+def pay_demo_invoice(order_id: UUID) -> DemoOrder:
+    return simulate_payment(order_id)
