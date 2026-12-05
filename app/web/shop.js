@@ -523,9 +523,10 @@ function productCard(product) {
     element("p", `${money.format(product.pack_price_kopecks / 100)} / ${product.unit} · ${product.size}`, "shop-product-price"),
     element("p", `В наличии ${product.stock_packs} ${product.stockUnit}`, "shop-product-stock"),
   );
-  const choose = button("Выбрать", () => product.sku ? addProduct(product) : selectSample(product));
-  choose.setAttribute("aria-label", `Выбрать: ${product.title}`);
-  item.append(productPhoto(product), body, choose);
+  const actionLabel = product.sku ? "В корзину" : "Подробнее";
+  const productAction = button(actionLabel, () => product.sku ? addProduct(product) : selectSample(product));
+  productAction.setAttribute("aria-label", `${actionLabel}: ${product.title}`);
+  item.append(productPhoto(product), body, productAction);
   return item;
 }
 
