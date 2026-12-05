@@ -34,6 +34,11 @@
             <input id="shop-input" maxlength="400" placeholder="Например, серая плитка на 18 м²" required>
             <button type="submit">Отправить</button>
           </div>
+          <label class="shop-model-option">
+            <input id="shop-ai" type="checkbox" disabled aria-describedby="shop-model-status">
+            Включить ответы ИИ
+          </label>
+          <p id="shop-model-status">Работает локальный режим.</p>
         </form>
         <p id="shop-feedback" role="status"></p>
         <section id="shop-quote" hidden aria-labelledby="shop-quote-title">

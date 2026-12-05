@@ -11,6 +11,9 @@
 #shop-example, #shop-chat { margin-top: .9rem; }
 .chat-controls { display: flex; flex-wrap: wrap; gap: .5rem; }
 .chat-controls input { flex: 1 1 170px; }
+.shop-model-option { display: flex; align-items: center; gap: .5rem; margin-top: .75rem; }
+.shop-model-option input { width: auto; min-height: 0; margin: 0; }
+#shop-model-status { margin: .35rem 0 0; color: var(--muted); font-size: .875rem; }
 #shop-quote { border-top: 1px solid var(--border); padding-top: 1rem; }
 #shop-alternatives { display: grid; gap: .5rem; margin-bottom: .65rem; }
 #shop-alternatives:empty, #shop-feedback:empty, #shop-catalog-status:empty { display: none; }

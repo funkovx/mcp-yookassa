@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .catalog import CATALOG, Product
 from .orders import DemoOrder, create_order, issue_invoice, simulate_payment
-from .shop import AreaM2, ChatReply, ChatRequest, ReservePercent, chat
+from .shop import AreaM2, ChatReply, ChatRequest, ReservePercent, chat, deepseek_enabled
 
 app = FastAPI(title="PayRescue AI")
 web_dir = Path(__file__).with_name("web")
@@ -30,6 +30,11 @@ def shop_page() -> FileResponse:
 @app.post("/shop/chat")
 def shop_chat(request: ChatRequest) -> ChatReply:
     return chat(request)
+
+
+@app.get("/shop/chat/config")
+def shop_chat_config() -> dict[str, bool]:
+    return {"ai_enabled": deepseek_enabled()}
 
 
 class QuoteRequest(BaseModel):

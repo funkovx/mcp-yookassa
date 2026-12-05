@@ -4,6 +4,7 @@ const feedback = byId("shop-feedback");
 const catalog = byId("shop-catalog");
 const log = byId("shop-messages");
 const send = byId("shop-chat").querySelector("button");
+const aiMode = byId("shop-ai");
 let draft = {};
 let quoteId = null;
 let order = null;
@@ -68,7 +69,7 @@ function showQuote(quote) {
     `${line.product.name} · нужно ${line.required_packs} уп. · в наличии ${line.product.stock_packs} уп. · ${money.format(line.total_kopecks / 100)}`;
   byId("shop-alternatives").replaceChildren(...quote.alternatives.map((alternative) =>
     button(`Выбрать: ${alternative.product.name} · ${money.format(alternative.total_kopecks / 100)}`,
-      () => sendChat(alternative.product.sku, alternative.product.name)),
+      () => sendChat(alternative.product.sku, { displayName: alternative.product.name })),
   ));
   if (!canSave && quote.alternatives.length === 0) {
     byId("shop-alternatives").replaceChildren(element("p", "Подходящей замены в каталоге нет."));
@@ -78,13 +79,17 @@ function showQuote(quote) {
   byId("shop-quote").hidden = false;
 }
 
-async function sendChat(text, displayName = text, onReply = () => {}) {
+async function sendChat(text, { displayName = text, mode = "local", onReply = () => {} } = {}) {
   await action(async () => {
-    const reply = await request("/shop/chat", "POST", { message: text, draft });
+    const reply = await request("/shop/chat", "POST", { message: text, draft, mode });
     onReply();
     message(displayName, true);
+    const changed = ["sku", "area_m2", "reserve_percent"].some(
+      (field) => (reply.draft[field] ?? null) !== (draft[field] ?? null),
+    );
     draft = reply.draft;
     message(reply.message);
+    if (!changed && !reply.ready_to_quote) return;
     quoteId = null;
     byId("shop-quote").hidden = true;
     if (reply.ready_to_quote) showQuote(await request("/quotes", "POST", draft));
@@ -112,8 +117,11 @@ byId("shop-chat").addEventListener("submit", (event) => {
   const original = field.value;
   const text = original.trim();
   if (!text || pending) return;
-  sendChat(text, text, () => {
-    if (field.value === original) field.value = "";
+  sendChat(text, {
+    mode: aiMode.checked && !aiMode.disabled ? "ai" : "local",
+    onReply: () => {
+      if (field.value === original) field.value = "";
+    },
   });
 });
 byId("shop-example").addEventListener("click", () => sendChat("Серая плитка на 18 м² с запасом 15%"));
@@ -139,7 +147,7 @@ async function loadCatalog() {
       item.append(
         element("h3", product.name),
         element("p", `${product.pack_area_m2} м² в упаковке · ${money.format(product.pack_price_kopecks / 100)}`),
-        button("Выбрать", () => sendChat(product.sku, product.name)),
+        button("Выбрать", () => sendChat(product.sku, { displayName: product.name })),
       );
       catalog.append(item);
     }
@@ -149,4 +157,19 @@ async function loadCatalog() {
   }
 }
 
+async function loadChatConfig() {
+  const status = byId("shop-model-status");
+  try {
+    const config = await request("/shop/chat/config");
+    if (config.ai_enabled) {
+      aiMode.disabled = false;
+      status.textContent = "Режим ИИ использует платные запросы.";
+    }
+  } catch {
+    status.textContent = "Режим ИИ недоступен. Работает локальный режим.";
+  }
+}
+
+aiMode.checked = false;
 loadCatalog();
+loadChatConfig();
