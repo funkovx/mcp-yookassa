@@ -2,8 +2,11 @@ import base64
 import json
 import logging
 import os
+import socket
+import ssl
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from urllib.error import URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
@@ -15,6 +18,10 @@ logger = logging.getLogger(__name__)
 
 
 class IntegrationError(Exception):
+    pass
+
+
+class RequestNotSent(IntegrationError):
     pass
 
 
@@ -41,10 +48,15 @@ def request(url, headers, method="GET", body=None, rpc_id=None):
     except (OSError, ValueError) as error:
         logger.warning("Upstream request failed: service=%s method=%s kind=%s status=%s",
                        urlsplit(url).hostname, method, type(error).__name__, getattr(error, "code", None))
+        reason = error.reason if isinstance(error, URLError) else None
+        if isinstance(reason, (socket.gaierror, ssl.SSLCertVerificationError, ConnectionRefusedError)) or (
+            isinstance(reason, TimeoutError) and "handshake operation timed out" in str(reason)
+        ):
+            raise RequestNotSent("Защищённое соединение установить не удалось") from error
         raise IntegrationError("Сервис не подтвердил операцию") from error
 
 
-def mcp(tool, arguments):
+def mcp_connection():
     headers = {
         "Authorization": "Bearer " + os.environ["YOOKASSA_MCP_TOKEN"],
         "Content-Type": "application/json",
@@ -58,7 +70,10 @@ def mcp(tool, arguments):
             body["params"] = params
         if rpc_id is not None:
             body["id"] = rpc_id
-        response, session = request(url, headers, "POST", body, rpc_id)
+        try:
+            response, session = request(url, headers, "POST", body, rpc_id)
+        except RequestNotSent:
+            response, session = request(url, headers, "POST", body, rpc_id)
         if "error" in response:
             logger.warning("MCP RPC rejected: method=%s code=%s", method,
                            response["error"].get("code"))
@@ -76,22 +91,28 @@ def mcp(tool, arguments):
         raise IntegrationError("Подключение к MCP не подтверждено")
     headers["MCP-Protocol-Version"] = init["protocolVersion"]
     rpc("notifications/initialized")
-    result = rpc("tools/call", {"name": tool, "arguments": arguments}, 2)
-    if not result.get("isError"):
-        structured = result.get("structuredContent")
-        if isinstance(structured, dict):
-            return structured
-        for item in result.get("content", []):
-            if item.get("type") == "text":
-                try:
-                    parsed = json.loads(item["text"])
-                except (ValueError, KeyError):
-                    continue
-                if isinstance(parsed, dict):
-                    return parsed
-    logger.warning("MCP tool did not confirm operation: tool=%s isError=%s", tool, bool(result.get("isError")))
-    raise IntegrationError("Конкурсный MCP не подтвердил операцию")
+    def call(tool, arguments):
+        result = rpc("tools/call", {"name": tool, "arguments": arguments}, 2)
+        if not result.get("isError"):
+            structured = result.get("structuredContent")
+            if isinstance(structured, dict):
+                return structured
+            for item in result.get("content", []):
+                if item.get("type") == "text":
+                    try:
+                        parsed = json.loads(item["text"])
+                    except (ValueError, KeyError):
+                        continue
+                    if isinstance(parsed, dict):
+                        return parsed
+        logger.warning("MCP tool did not confirm operation: tool=%s isError=%s", tool, bool(result.get("isError")))
+        raise IntegrationError("Конкурсный MCP не подтвердил операцию")
 
+    return call
+
+
+def mcp(tool, arguments):
+    return mcp_connection()(tool, arguments)
 
 def amount(kopecks):
     return {"value": f"{Decimal(kopecks) / 100:.2f}", "currency": "RUB"}
@@ -120,9 +141,9 @@ def invoice_url(value):
     return None
 
 
-def create_invoice(order_id, product: Product, packs, total):
+def create_invoice(order_id, product: Product, packs, total, call=mcp):
     expiry = datetime.now(timezone.utc) + timedelta(days=1)
-    return mcp("create_invoice", {
+    return call("create_invoice", {
         "amount": amount(total),
         "expires_at": expiry.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
         "cart": [{

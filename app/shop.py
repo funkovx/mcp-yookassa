@@ -157,9 +157,15 @@ def chat(request: ChatRequest) -> ChatReply:
             "message": f"Режим ИИ недоступен. {fallback.message}"
         })
 
-    draft = Draft.model_validate(
-        request.draft.model_dump() | answer.patch.model_dump(exclude_none=True)
-    )
+    explicit = local_fields(request.message, request.draft)
+    if explicit is None:
+        return local_chat(request)
+    try:
+        draft = Draft.model_validate(
+            request.draft.model_dump() | answer.patch.model_dump(exclude_none=True) | explicit
+        )
+    except ValidationError:
+        return local_chat(request)
     return ChatReply(
         draft=draft,
         message=answer.reply,

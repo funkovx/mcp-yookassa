@@ -89,3 +89,30 @@
 .shop-cart-marker { color: #664137; font-size: .83rem; font-weight: 650; }
 .shop-cart-price { display: block; font-size: 1.15rem; }
 .shop-cart-item button { margin-top: .65rem; }
+
+.shop-workspace { grid-template-columns: minmax(0, 1fr) minmax(310px, .47fr); }
+.shop-basket { margin-top: 0; position: sticky; top: 1.25rem; }
+.shop-basket #shop-save { margin-top: .75rem; }
+.shop-order { border-top: 1px solid var(--border); padding-top: 1rem; }
+.shop-help-open { min-height: 36px; border-radius: 999px; padding: .35rem .85rem; }
+.shop-page .shop-help {
+  position: fixed;
+  inset: auto clamp(12px, 3vw, 36px) clamp(12px, 3vw, 36px) auto;
+  margin: 0;
+  padding: clamp(16px, 3vw, 24px);
+  width: min(440px, calc(100vw - 24px));
+  max-height: min(620px, calc(100dvh - 24px));
+  color: var(--text);
+  box-shadow: 0 15px 55px #3c23163d;
+}
+.shop-help::backdrop { background: #2f1e1630; }
+.shop-help-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .85rem; }
+.shop-help-bar h2 { margin: 0; }
+.shop-help-bar .shop-close { min-width: 44px; font-size: 1.3rem; padding: 0; }
+#shop-chat-feedback:empty { display: none; }
+#shop-quantity { margin-top: 1rem; }
+#shop-packs { max-width: 7rem; }
+@media (max-width: 840px) {
+  .shop-workspace { grid-template-columns: 1fr; }
+  .shop-basket { position: static; }
+}

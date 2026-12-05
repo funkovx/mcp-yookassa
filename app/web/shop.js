@@ -1,6 +1,8 @@
 const byId = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
 const feedback = byId("shop-feedback");
+const helper = byId("shop-help");
+const productsBySku = new Map();
 const catalog = byId("shop-catalog");
 const log = byId("shop-messages");
 const send = byId("shop-chat").querySelector("button");
@@ -50,20 +52,20 @@ function message(text, isBuyer = false) {
 
 function setBusy(value) {
   pending = value;
-  const fixed = [send, byId("shop-example"), byId("shop-save"), byId("shop-invoice"), byId("shop-payment")];
+  const fixed = [send, byId("shop-example"), byId("shop-save"), byId("shop-invoice"), byId("shop-payment"), byId("shop-quantity").querySelector("button")];
   const dynamic = document.querySelectorAll("#shop-catalog button, #shop-alternatives button");
   for (const control of [...fixed, ...dynamic]) control.disabled = value;
 }
 
-async function action(work) {
+async function action(work, status = feedback) {
   if (pending) return;
   setBusy(true);
-  feedback.textContent = "Обновляем…";
+  status.textContent = "Обновляем…";
   try {
     await work();
-    feedback.textContent = "";
+    status.textContent = "";
   } catch (error) {
-    feedback.textContent = error.message;
+    status.textContent = error.message;
   } finally {
     setBusy(false);
   }
@@ -83,9 +85,10 @@ function showQuote(quote) {
   const line = quote.requested;
   const canSave = line.status === "available";
   byId("shop-quote-details").replaceChildren(cartCard(line, canSave ? "Выбранная плитка" : "Не хватает на складе"));
+  byId("shop-packs").value = line.required_packs;
   byId("shop-alternatives").replaceChildren(...quote.alternatives.map((alternative) => {
     const card = cartCard(alternative, "Подходящая замена");
-    const choose = button("Выбрать замену", () => sendChat(alternative.product.sku, { displayName: alternative.product.name }));
+    const choose = button("Выбрать замену", () => setCartDraft({ ...draft, sku: alternative.product.sku }));
     choose.setAttribute("aria-label", `Выбрать замену: ${alternative.product.name}`);
     card.append(choose);
     return card;
@@ -116,7 +119,7 @@ async function sendChat(text, { displayName = text, mode = "local", onReply = ()
     byId("shop-quote-link").hidden = true;
     byId("shop-basket-empty").hidden = Boolean(order);
     if (reply.ready_to_quote) showQuote(await request("/quotes", "POST", draft));
-  });
+  }, byId("shop-chat-feedback"));
 }
 
 function updateOrder(result) {
@@ -176,11 +179,40 @@ byId("shop-payment").addEventListener("click", () => action(async () => {
   updateOrder(await request(`${ordersPath}/${order.id}/${live ? "check" : "simulate-payment"}`, "POST"));
 }));
 
+function setCartDraft(nextDraft) {
+  return action(async () => {
+    const quote = await request("/quotes", "POST", nextDraft);
+    draft = nextDraft;
+    showQuote(quote);
+  });
+}
+
+function addProduct(product) {
+  const count = draft.sku === product.sku ? Number(byId("shop-packs").value || 0) + 1 : 1;
+  return setCartDraft({
+    sku: product.sku,
+    area_m2: (Number(product.pack_area_m2) * count).toFixed(2),
+    reserve_percent: 0,
+  });
+}
+
+byId("shop-quantity").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const product = productsBySku.get(draft.sku);
+  if (!product) return;
+  setCartDraft({
+    sku: product.sku,
+    area_m2: (Number(product.pack_area_m2) * Number(byId("shop-packs").value)).toFixed(2),
+    reserve_percent: 0,
+  });
+});
+
 async function loadCatalog() {
   const status = byId("shop-catalog-status");
   try {
     const products = await request("/catalog");
     for (const product of products) {
+      productsBySku.set(product.sku, product);
       const item = element("article", "", "shop-product");
       const swatch = element("div", "", "shop-swatch");
       swatch.dataset.sku = product.sku;
@@ -189,7 +221,7 @@ async function loadCatalog() {
       body.append(
         element("h3", product.name),
         element("p", `${product.pack_area_m2} м² в упаковке · ${money.format(product.pack_price_kopecks / 100)}`),
-        button("Выбрать", () => sendChat(product.sku, { displayName: product.name })),
+        button("В корзину", () => addProduct(product)),
       );
       item.append(swatch, body);
       catalog.append(item);
@@ -214,8 +246,10 @@ async function loadChatConfig() {
   }
 }
 
-byId("shop-chat-link").addEventListener("click", () => {
-  byId("shop-input").focus({ preventScroll: true });
+byId("shop-chat-open").addEventListener("click", () => helper.showModal());
+byId("shop-quote-link").addEventListener("click", () => {
+  helper.close();
+  byId("shop-basket").focus();
 });
 
 aiMode.checked = false;

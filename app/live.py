@@ -109,13 +109,22 @@ def issue_invoice(order_id):
         order = read_order(db, order_id)
         if order["invoice_id"]:
             return LiveOrder(**dict(order))
+        if order["status"] != "order_created":
+            raise HTTPException(409, "Счёт требует сверки. Повторное выставление недоступно.")
+        try:
+            mcp_call = api.mcp_connection()
+        except api.IntegrationError as error:
+            raise HTTPException(503, "Соединение с ЮKassa недоступно. Попробуйте позже.") from error
         reserved = db.execute("""
             UPDATE live_orders SET status = 'invoice_review' WHERE id = ? AND status = 'order_created'
         """, (order_id,))
         if not reserved.rowcount:
             raise HTTPException(409, "Счёт требует сверки. Повторное выставление недоступно.")
         try:
-            invoice = api.create_invoice(order_id, CATALOG[order["sku"]], order["packs"], order["total_kopecks"])
+            invoice = api.create_invoice(order_id, CATALOG[order["sku"]], order["packs"], order["total_kopecks"], call=mcp_call)
+        except api.RequestNotSent as error:
+            db.execute("UPDATE live_orders SET status = 'order_created' WHERE id = ?", (order_id,))
+            raise HTTPException(503, "Соединение с ЮKassa прервалось до отправки. Попробуйте позже.") from error
         except api.IntegrationError as error:
             raise HTTPException(502, "ЮKassa не подтвердила создание счёта. Нужна сверка.") from error
         if not invoice.get("id") or not api.matches_amount(invoice, order["total_kopecks"]):
@@ -138,7 +147,8 @@ def check_payment(order_id):
         try:
             payment_id = order["payment_id"]
             if not payment_id:
-                invoice = api.mcp("get_invoice", {"id": order["invoice_id"]})
+                mcp_call = api.mcp_connection()
+                invoice = mcp_call("get_invoice", {"id": order["invoice_id"]})
                 if invoice.get("id") != order["invoice_id"] or not api.matches_amount(invoice, order["total_kopecks"]):
                     raise HTTPException(409, "Счёт требует сверки")
                 details = invoice.get("payment_details") or {}
@@ -148,7 +158,7 @@ def check_payment(order_id):
                         db.execute("UPDATE live_orders SET status = 'invoice_expired' WHERE id = ?", (order_id,))
                         return LiveOrder(**dict(read_order(db, order_id)))
                     return LiveOrder(**dict(order))
-                payment = api.mcp("get_payment", {"id": payment_id})
+                payment = mcp_call("get_payment", {"id": payment_id})
                 recipient = payment.get("recipient") or {}
                 if (payment.get("id") != payment_id
                         or not api.matches_amount(payment, order["total_kopecks"])
