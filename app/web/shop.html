@@ -9,13 +9,19 @@
   <link rel="stylesheet" href="/assets/shop.css">
   <script src="/assets/shop.js" defer></script>
 </head>
-<body>
+<body class="shop-page">
   <main>
     <header>
-      <p class="mode">ReD <span>Демонстрационный режим</span></p>
-      <h1>Магазин плитки<span class="accent">.</span></h1>
-      <a class="shop-link" href="/">Открыть калькулятор</a>
-      <a class="shop-link" id="shop-live-link" href="/live/">Прогон с ЮKassa и 1С</a>
+      <div class="shop-topbar">
+        <a class="shop-brand shop-link" href="/shop">ReD</a>
+        <nav aria-label="Разделы витрины">
+          <a class="shop-link" href="#catalog-title">Каталог</a>
+          <a class="shop-link" href="#chat-title">Подбор плитки</a>
+          <a class="shop-link" id="shop-live-link" href="/live/">Прогон с ЮKassa и 1С</a>
+        </nav>
+      </div>
+      <h1 class="shop-heading">Каталог отделочных материалов</h1>
+      <p class="shop-intro">Подберите плитку, рассчитайте запас и оформите заказ.</p>
     </header>
     <div class="workspace shop-workspace">
       <section class="panel" aria-labelledby="catalog-title">

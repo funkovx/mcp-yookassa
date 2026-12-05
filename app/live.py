@@ -96,7 +96,7 @@ def store_order(order_id, product, packs, total):
                 raise HTTPException(409, "Заказ 1С требует сверки")
             db.execute("""
                 UPDATE live_orders SET status = 'order_created', onec_ref = ?, onec_number = ?
-                WHERE id = ? AND status = 'onec_review'
+                WHERE id = ? AND status IN ('new', 'onec_review')
             """, (document["Ref_Key"], document["Number"], order_id))
         except api.IntegrationError as error:
             raise HTTPException(502, str(error)) from error

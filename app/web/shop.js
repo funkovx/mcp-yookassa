@@ -165,11 +165,16 @@ async function loadCatalog() {
     const products = await request("/catalog");
     for (const product of products) {
       const item = element("article", "", "shop-product");
-      item.append(
+      const swatch = element("div", "", "shop-swatch");
+      swatch.dataset.sku = product.sku;
+      swatch.setAttribute("aria-hidden", "true");
+      const body = element("div", "", "shop-product-body");
+      body.append(
         element("h3", product.name),
         element("p", `${product.pack_area_m2} м² в упаковке · ${money.format(product.pack_price_kopecks / 100)}`),
         button("Выбрать", () => sendChat(product.sku, { displayName: product.name })),
       );
+      item.append(swatch, body);
       catalog.append(item);
     }
     status.textContent = "";
