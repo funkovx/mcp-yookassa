@@ -177,10 +177,14 @@ def check_payment(order_id):
                 if read_order(db, order_id)["payment_id"] != payment_id:
                     raise HTTPException(409, "К заказу уже привязан другой платёж")
 
-            api.onec_payment(order["onec_ref"], payment_id, order_id)
-            db.execute("UPDATE live_orders SET status = 'payment_confirmed' WHERE id = ?", (order_id,))
         except api.IntegrationError as error:
-            raise HTTPException(502, str(error)) from error
+            raise HTTPException(503, "ЮKassa сейчас не ответила. Последний статус сохранён.") from error
+
+        try:
+            api.onec_payment(order["onec_ref"], payment_id, order_id)
+        except api.IntegrationError as error:
+            raise HTTPException(503, "Оплата проверена. Запись в 1С ещё не подтверждена.") from error
+        db.execute("UPDATE live_orders SET status = 'payment_confirmed' WHERE id = ?", (order_id,))
         return LiveOrder(**dict(read_order(db, order_id)))
 
 

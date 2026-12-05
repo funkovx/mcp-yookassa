@@ -44,6 +44,7 @@ function control(order, label, action) {
       await request(`/manager/orders/${order.id}/${action === "check" ? "check" : "decision"}`, action);
       await load();
     } catch (error) {
+      await load();
       feedback.textContent = error.message;
     } finally {
       button.disabled = false;
@@ -55,13 +56,31 @@ function control(order, label, action) {
 function card(order) {
   const item = node("article", "");
   item.className = "panel";
-  item.append(node("h2", order.onec_number ? `Заказ 1С ${order.onec_number}` : "Заказ ожидает записи"));
+  item.append(node("h2", order.onec_number ? `Заказ ${order.onec_number}` : "Заказ ожидает записи"));
   item.append(node("p", `${order.product_name} · ${order.packs} уп. · ${currency.format(order.total_kopecks / 100)}`));
-  item.append(node("p", statusLabels[order.status] || order.status));
-  if (order.invoice_id) item.append(node("p", `Счёт ${order.invoice_id}`));
-  if (order.payment_id) item.append(node("p", `Платёж ${order.payment_id}`));
-  if (order.processed_at) item.append(node("p", "В 1С установлен статус «В работе»."));
+
+  const details = node("dl", "");
+  details.className = "manager-details";
+  const onec = order.processed_at ? "В работе" : order.onec_number ? "Непроведённый документ" : "Запись не подтверждена";
+  const invoice = order.invoice_id || (order.status === "invoice_review" ? "Требуется сверка" : "Не выставлен");
+  const payment = order.payment_id || (order.invoice_id ? "Платёж ещё не связан со счётом" : "Ожидает счёта");
+  for (const [label, value] of [["1С", onec], ["Счёт", invoice], ["Платёж", payment]]) {
+    details.append(node("dt", label), node("dd", value));
+  }
+  item.append(details);
+  const badge = node("p", statusLabels[order.status] || order.status);
+  badge.className = "manager-status";
+  badge.dataset.status = order.status;
+  item.append(badge);
   if (order.receipt_noted_at) item.append(node("p", "Менеджер отметил отправку чека."));
+  if (order.status === "awaiting_payment" && order.invoice_url) {
+    const link = node("a", "Открыть тестовый счёт");
+    link.className = "shop-link";
+    link.href = order.invoice_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    item.append(link);
+  }
   const actions = node("div", "");
   actions.className = "manager-actions";
   if (["awaiting_payment", "payment_sync"].includes(order.status)) {

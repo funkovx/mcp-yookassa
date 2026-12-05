@@ -143,7 +143,7 @@ def invoice_url(value):
 
 def create_invoice(order_id, product: Product, packs, total, call=mcp):
     expiry = datetime.now(timezone.utc) + timedelta(days=1)
-    return call("create_invoice", {
+    payload = {
         "amount": amount(total),
         "expires_at": expiry.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
         "cart": [{
@@ -152,7 +152,24 @@ def create_invoice(order_id, product: Product, packs, total, call=mcp):
             "quantity": packs,
         }],
         "description": f"ReD {order_id}",
-    })
+    }
+    receipt_shop = os.environ.get("RED_TEST_RECEIPT_SHOP_ID")
+    if receipt_shop and receipt_shop == os.environ.get("YOOKASSA_SHOP_ID"):
+        payload["receipt"] = {
+            "customer": {"email": "receipt@example.com"},
+            "internet": True,
+            "tax_system_code": 1,
+            "items": [{
+                "description": product.name,
+                "amount": amount(product.pack_price_kopecks),
+                "quantity": packs,
+                "vat_code": 1,
+                "measure": "piece",
+                "payment_subject": "commodity",
+                "payment_mode": "full_prepayment",
+            }],
+        }
+    return call("create_invoice", payload)
 
 
 ORDER_ENTITY = "Document_ЗаказПокупателя"

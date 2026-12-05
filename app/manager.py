@@ -33,10 +33,13 @@ def database():
 def list_orders():
     with closing(database()) as db:
         return [
-            dict(row) | {"product_name": CATALOG[row["sku"]].name}
+            dict(row) | {
+                "product_name": CATALOG[row["sku"]].name,
+                "invoice_url": integrations.invoice_url(row["invoice_url"]),
+            }
             for row in db.execute("""
                 SELECT l.id, l.sku, l.packs, l.total_kopecks, l.status, l.onec_number,
-                    l.invoice_id, l.payment_id, m.processed_at, m.receipt_noted_at
+                    l.invoice_id, l.invoice_url, l.payment_id, m.processed_at, m.receipt_noted_at
                 FROM live_orders l LEFT JOIN manager_actions m ON m.order_id = l.id
                 ORDER BY l.rowid DESC LIMIT 50
             """)

@@ -1,0 +1,6 @@
+.manager-details { grid-template-columns: 3.5rem minmax(0, 1fr); gap: .45rem .65rem; }
+.manager-details dd { margin: 0; font-weight: 500; }
+.manager-status { padding: .5rem .65rem; border-radius: 6px; background: #f0e2c9; }
+.manager-status[data-status="payment_confirmed"] { background: #e0eddf; }
+.manager-status[data-status="invoice_review"], .manager-status[data-status="onec_review"] { background: #f7ded8; }
+.manager-actions { margin-top: .8rem; }
