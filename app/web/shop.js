@@ -5,6 +5,10 @@ const catalog = byId("shop-catalog");
 const log = byId("shop-messages");
 const send = byId("shop-chat").querySelector("button");
 const aiMode = byId("shop-ai");
+const live = location.pathname.startsWith("/live/");
+const ordersPath = live ? "/live/orders" : "/demo/orders";
+const chatPath = live ? "/live/chat" : "/shop/chat";
+const lastOrderKey = "red-live-order";
 let draft = {};
 let quoteId = null;
 let order = null;
@@ -17,7 +21,10 @@ async function request(path, method = "GET", data) {
     options.body = JSON.stringify(data);
   }
   const response = await fetch(path, options);
-  if (!response.ok) throw new Error(String(response.status));
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(typeof body.detail === "string" ? body.detail : "Не удалось выполнить действие.");
+  }
   return response.json();
 }
 
@@ -55,8 +62,8 @@ async function action(work) {
   try {
     await work();
     feedback.textContent = "";
-  } catch {
-    feedback.textContent = "Не удалось выполнить действие. Повторите попытку.";
+  } catch (error) {
+    feedback.textContent = error.message;
   } finally {
     setBusy(false);
   }
@@ -81,7 +88,7 @@ function showQuote(quote) {
 
 async function sendChat(text, { displayName = text, mode = "local", onReply = () => {} } = {}) {
   await action(async () => {
-    const reply = await request("/shop/chat", "POST", { message: text, draft, mode });
+    const reply = await request(chatPath, "POST", { message: text, draft, mode });
     onReply();
     message(displayName, true);
     const changed = ["sku", "area_m2", "reserve_percent"].some(
@@ -105,10 +112,24 @@ function updateOrder(result) {
     order_created: "Заказ сохранён.",
     awaiting_payment: "Счёт выставлен. Ожидается оплата.",
     payment_confirmed: "Оплата подтверждена.",
+    payment_sync: "ЮKassa подтвердила оплату. Повторите проверку, чтобы обновить 1С.",
+    invoice_review: "Нужна сверка счёта в ЮKassa.",
+    invoice_expired: "Срок действия счёта истёк.",
+    onec_review: "Ожидаем подтверждение записи в 1С.",
+    new: "Заказ ожидает записи в 1С.",
   };
-  byId("shop-order-state").textContent = statusText[result.status];
+  byId("shop-order-state").textContent = [
+    statusText[result.status],
+    result.onec_number && `Заказ 1С ${result.onec_number}.`,
+    result.invoice_id && live && `Счёт ${result.invoice_id}.`,
+    result.payment_id && live && `Платёж ${result.payment_id}.`,
+  ].filter(Boolean).join(" ");
+  const paymentLink = byId("shop-payment-link");
+  paymentLink.hidden = !result.invoice_url || result.status !== "awaiting_payment";
+  if (result.invoice_url) paymentLink.href = result.invoice_url;
+  if (live) sessionStorage.setItem(lastOrderKey, result.id);
   byId("shop-invoice").hidden = result.status !== "order_created";
-  byId("shop-payment").hidden = result.status !== "awaiting_payment";
+  byId("shop-payment").hidden = !["awaiting_payment", "payment_sync"].includes(result.status);
 }
 
 byId("shop-chat").addEventListener("submit", (event) => {
@@ -127,15 +148,15 @@ byId("shop-chat").addEventListener("submit", (event) => {
 byId("shop-example").addEventListener("click", () => sendChat("Серая плитка на 18 м² с запасом 15%"));
 byId("shop-save").addEventListener("click", () => action(async () => {
   if (!quoteId) return;
-  updateOrder(await request(`/demo/orders/${quoteId}`, "PUT", draft));
+  updateOrder(await request(`${ordersPath}/${quoteId}`, "PUT", draft));
   quoteId = null;
   byId("shop-save").hidden = true;
 }));
 byId("shop-invoice").addEventListener("click", () => action(async () => {
-  updateOrder(await request(`/demo/orders/${order.id}/invoice`, "POST"));
+  updateOrder(await request(`${ordersPath}/${order.id}/invoice`, "POST"));
 }));
 byId("shop-payment").addEventListener("click", () => action(async () => {
-  updateOrder(await request(`/demo/orders/${order.id}/simulate-payment`, "POST"));
+  updateOrder(await request(`${ordersPath}/${order.id}/${live ? "check" : "simulate-payment"}`, "POST"));
 }));
 
 async function loadCatalog() {
@@ -160,7 +181,7 @@ async function loadCatalog() {
 async function loadChatConfig() {
   const status = byId("shop-model-status");
   try {
-    const config = await request("/shop/chat/config");
+    const config = await request(`${chatPath}/config`);
     if (config.ai_enabled) {
       aiMode.disabled = false;
       status.textContent = "Режим ИИ использует платные запросы.";
@@ -173,3 +194,12 @@ async function loadChatConfig() {
 aiMode.checked = false;
 loadCatalog();
 loadChatConfig();
+
+if (live) {
+  byId("shop-live-link").href = "/shop";
+  byId("shop-live-link").textContent = "Открыть публичную витрину";
+  byId("shop-payment").textContent = "Проверить оплату";
+  byId("shop-footer").textContent = "Заказы записываются в тестовую 1С. Счета выставляются в тестовом магазине ЮKassa.";
+  const previous = sessionStorage.getItem(lastOrderKey);
+  if (previous) action(async () => updateOrder(await request(`${ordersPath}/${previous}`)));
+}

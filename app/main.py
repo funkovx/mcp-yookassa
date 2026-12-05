@@ -1,13 +1,15 @@
+import os
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import live
 from .catalog import CATALOG, Product
 from .orders import DemoOrder, create_order, issue_invoice, simulate_payment
 from .shop import AreaM2, ChatReply, ChatRequest, ReservePercent, chat, deepseek_enabled
@@ -29,12 +31,14 @@ def shop_page() -> FileResponse:
 
 @app.post("/shop/chat")
 def shop_chat(request: ChatRequest) -> ChatReply:
+    if os.environ.get("RED_PUBLIC_STAND") == "1":
+        request = request.model_copy(update={"mode": "local"})
     return chat(request)
 
 
 @app.get("/shop/chat/config")
 def shop_chat_config() -> dict[str, bool]:
-    return {"ai_enabled": deepseek_enabled()}
+    return {"ai_enabled": os.environ.get("RED_PUBLIC_STAND") != "1" and deepseek_enabled()}
 
 
 class QuoteRequest(BaseModel):
@@ -113,3 +117,48 @@ def issue_demo_invoice(order_id: UUID) -> DemoOrder:
 @app.post("/demo/orders/{order_id}/simulate-payment")
 def pay_demo_invoice(order_id: UUID) -> DemoOrder:
     return simulate_payment(order_id)
+
+live_router = APIRouter(
+    prefix="/live", dependencies=[Depends(live.authorize_live)], include_in_schema=False,
+)
+
+
+@live_router.get("/")
+def live_page() -> FileResponse:
+    return FileResponse(web_dir / "shop.html", headers={"Cache-Control": "no-store"})
+
+
+@live_router.get("/chat/config")
+def live_chat_config() -> dict[str, bool]:
+    return {"ai_enabled": deepseek_enabled()}
+
+
+@live_router.post("/chat")
+def live_chat(request: ChatRequest) -> ChatReply:
+    return chat(request)
+
+
+@live_router.put("/orders/{order_id}")
+def save_live_order(order_id: UUID, request: QuoteRequest) -> live.LiveOrder:
+    line = create_quote(request).requested
+    if line.status != "available":
+        raise HTTPException(409, "Для этой корзины недостаточно товара")
+    return live.store_order(order_id, line.product, line.required_packs, line.total_kopecks)
+
+
+@live_router.get("/orders/{order_id}")
+def read_live_order(order_id: UUID) -> live.LiveOrder:
+    return live.get_order(order_id)
+
+
+@live_router.post("/orders/{order_id}/invoice")
+def issue_live_invoice(order_id: UUID) -> live.LiveOrder:
+    return live.issue_invoice(order_id)
+
+
+@live_router.post("/orders/{order_id}/check")
+def check_live_payment(order_id: UUID) -> live.LiveOrder:
+    return live.check_payment(order_id)
+
+
+app.include_router(live_router)

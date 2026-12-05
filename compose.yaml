@@ -1,6 +1,9 @@
 services:
   demo:
     build: .
+    env_file:
+      - path: ${RED_LIVE_ENV_FILE:-.env.live}
+        required: false
     ports:
       - "127.0.0.1:18000:8000"
     volumes:

@@ -2,7 +2,8 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    DEMO_DB_PATH=/data/demo.sqlite3
+    DEMO_DB_PATH=/data/demo.sqlite3 \
+    RED_PUBLIC_STAND=1
 
 WORKDIR /srv/red
 COPY requirements.txt .
