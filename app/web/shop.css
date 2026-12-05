@@ -177,6 +177,21 @@
 .shop-product-image[data-image="plaster"] img, .shop-product-image[data-image="wool"] img { width: 200%; top: -24.59%; }
 .shop-product-image[data-image="plaster"] img { left: 0; }
 .shop-product-image[data-image="wool"] img { left: -100%; }
+.shop-product-image[data-catalog-photo] {
+  --photo-inset: 2.5%;
+  background-image: url("storefront/catalog-materials.png");
+  background-size: 300% auto;
+  background-repeat: no-repeat;
+}
+.shop-product-image[data-catalog-photo="sand-tile"] { background-position: left var(--photo-inset); }
+.shop-product-image[data-catalog-photo="white-tile"] { background-position: center var(--photo-inset); }
+.shop-product-image[data-catalog-photo="paint"] { background-position: right var(--photo-inset); }
+.shop-product-image[data-catalog-photo="screws"] { background-position: left center; }
+.shop-product-image[data-catalog-photo="drill"] { background-position: center; }
+.shop-product-image[data-catalog-photo="faucet"] { background-position: right center; }
+.shop-product-image[data-catalog-photo="socket"] { background-position: left calc(100% - var(--photo-inset)); }
+.shop-product-image[data-catalog-photo="brick"] { background-position: center calc(100% - var(--photo-inset)); }
+.shop-product-image[data-catalog-photo="cement"] { background-position: right calc(100% - var(--photo-inset)); }
 .shop-product-body { display: grid; gap: 6px; flex: 1; align-content: start; }
 .shop-product-body p { margin: 0; }
 .shop-product h3 { font: 700 20px/24px var(--heading-font); margin: 0; overflow-wrap: anywhere; }
@@ -287,8 +302,8 @@
   position: fixed;
   inset: auto max(26px, calc((100% - 1080px) / 2 + 26px)) 24px auto;
   z-index: 3;
-  width: min(304px, calc(100% - 32px));
-  height: 228px;
+  width: min(360px, calc(100% - 32px));
+  height: 264px;
   max-height: calc(100dvh - 48px);
   margin: 0;
   padding: 0;
@@ -297,7 +312,7 @@
   color: var(--chat-text);
   border: 1px solid var(--chat-border);
   border-radius: 12px;
-  font: 13px Roboto, sans-serif;
+  font: 14px Roboto, sans-serif;
 }
 .shop-help[open] { display: flex; flex-direction: column; }
 .storefront .shop-help[data-conversation] {
@@ -308,7 +323,7 @@
   --chat-bubble: #f1e5d6;
   --chat-placeholder: #5e4e47;
   --chat-radius: 8px;
-  height: 384px;
+  height: 440px;
 }
 @media (prefers-color-scheme: dark) {
   .storefront .shop-help[data-conversation] {
@@ -344,7 +359,7 @@
   margin: 0;
   border-radius: 12px;
   padding: 8px 10px;
-  width: min(238px, 100%);
+  width: min(288px, 100%);
   overflow-wrap: anywhere;
   background: var(--chat-bubble);
 }
@@ -377,6 +392,7 @@
   #shop-catalog-count { grid-row: 2; font-size: 12px; }
   #shop-catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 10px; }
   .shop-product-image { aspect-ratio: 155 / 152; }
+  .shop-product-image[data-catalog-photo] { --photo-inset: .5%; }
   .shop-product-image[data-image="tile"] img { top: -51.97%; }
   .shop-product-image[data-image="plaster"] img, .shop-product-image[data-image="wool"] img { top: -17.98%; }
   .storefront .shop-chat-launcher, .storefront .shop-help { right: 16px; bottom: 16px; }

@@ -293,8 +293,26 @@ const samples = [
     pack_price_kopecks: 59000, unit: "мешок", size: "30 кг", stock_packs: 38, stockUnit: "мешков", image: "plaster" },
   { title: "Минеральная вата", category: "Утеплители", caption: "Теплоизоляция",
     pack_price_kopecks: 129000, unit: "уп.", size: "50 мм", stock_packs: 16, stockUnit: "уп.", image: "wool" },
+  { title: "Краска для стен", category: "Краски и грунтовки", caption: "Краски",
+    pack_price_kopecks: 149000, unit: "ведро", size: "5 л", stock_packs: 18, stockUnit: "вёдер", photo: "paint" },
+  { title: "Саморезы по дереву", category: "Крепёж", caption: "Крепёж",
+    pack_price_kopecks: 29000, unit: "уп.", size: "4 × 50 мм · 100 шт.", stock_packs: 42, stockUnit: "уп.", photo: "screws" },
+  { title: "Дрель-шуруповёрт", category: "Инструменты", caption: "Инструменты",
+    pack_price_kopecks: 539000, unit: "шт.", size: "18 В", stock_packs: 7, stockUnit: "шт.", photo: "drill" },
+  { title: "Смеситель для кухни", category: "Сантехника", caption: "Сантехника",
+    pack_price_kopecks: 279000, unit: "шт.", size: "хром", stock_packs: 12, stockUnit: "шт.", photo: "faucet" },
+  { title: "Розетка с заземлением", category: "Электрика", caption: "Электрика",
+    pack_price_kopecks: 39000, unit: "шт.", size: "16 А", stock_packs: 30, stockUnit: "шт.", photo: "socket" },
+  { title: "Кирпич керамический", category: "Кирпич и блоки", caption: "Кирпич и блоки",
+    pack_price_kopecks: 4900, unit: "шт.", size: "250 × 120 × 65 мм", stock_packs: 240, stockUnit: "шт.", photo: "brick" },
+  { title: "Цемент М500", category: "Сухие смеси", caption: "Сухие смеси",
+    pack_price_kopecks: 52000, unit: "мешок", size: "25 кг", stock_packs: 32, stockUnit: "мешка", photo: "cement" },
 ];
-const tileNames = { "TILE-GRAY": "Серая плитка", "TILE-SAND": "Песочная плитка", "TILE-WALL": "Белая плитка" };
+const tileCards = {
+  "TILE-GRAY": { title: "Серая плитка", image: "tile" },
+  "TILE-SAND": { title: "Песочная плитка", photo: "sand-tile" },
+  "TILE-WALL": { title: "Белая плитка", photo: "white-tile" },
+};
 const filterForm = byId("shop-filter-form");
 const sectionsDialog = byId("shop-sections");
 let applied = new FormData(filterForm);
@@ -349,7 +367,7 @@ function matchingProducts(filters) {
   const min = filters.get("min");
   const max = filters.get("max");
   return storefrontProducts.filter((product) => {
-    const categoryMatches = selected.length ? selected.includes(product.category) : product.featured;
+    const categoryMatches = !selected.length || selected.includes(product.category);
     const price = product.pack_price_kopecks / 100;
     return categoryMatches && (!min || price >= Number(min)) && (!max || price <= Number(max))
       && (!filters.has("in-stock") || product.stock_packs > 0);
@@ -369,8 +387,9 @@ function selectSample(product) {
 function productCard(product) {
   const item = element("article", "", "shop-product");
   const photo = element("div", "", "shop-product-image");
-  photo.dataset.image = product.image || "none";
+  if (product.photo) photo.dataset.catalogPhoto = product.photo;
   if (product.image) {
+    photo.dataset.image = product.image;
     const img = document.createElement("img");
     img.src = product.image === "tile" ? "/assets/storefront/tile.png" : "/assets/storefront/plaster-wool.png";
     img.alt = "";
@@ -447,20 +466,23 @@ async function loadCatalog() {
     const products = await request("/catalog");
     const tiles = products.map((product) => {
       productsBySku.set(product.sku, product);
-      const featured = product.sku === "TILE-GRAY";
       return {
         ...product,
-        title: tileNames[product.sku] || product.name,
+        title: product.name,
         category: "Плитка",
         caption: product.use_case === "wall" ? "Плитка · для стен" : "Плитка · для пола",
         unit: "уп.",
         size: `${decimal.format(product.pack_area_m2)} м²`,
         stockUnit: "уп.",
-        image: featured ? "tile" : "",
-        featured,
+        ...tileCards[product.sku],
       };
     });
-    storefrontProducts = [...tiles, ...samples.map((sample) => ({ ...sample, featured: true }))];
+    storefrontProducts = [
+      ...tiles.filter((tile) => tile.sku === "TILE-GRAY"),
+      ...samples.slice(0, 2),
+      ...tiles.filter((tile) => tile.sku !== "TILE-GRAY"),
+      ...samples.slice(2),
+    ];
     renderCatalog();
   } catch {
     byId("shop-catalog-status").textContent = "Каталог пока недоступен. Обновите страницу для повторной попытки.";
