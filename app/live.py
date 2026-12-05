@@ -194,6 +194,6 @@ def charge_ai_attempt():
         db.execute("CREATE TABLE IF NOT EXISTS ai_attempts (day TEXT PRIMARY KEY, count INTEGER NOT NULL)")
         reservation = db.execute("""
             INSERT INTO ai_attempts (day, count) VALUES (?, 1)
-            ON CONFLICT(day) DO UPDATE SET count = count + 1 WHERE count < 64
+            ON CONFLICT(day) DO UPDATE SET count = count + 1 WHERE count < 1000
         """, (day,))
         return bool(reservation.rowcount)
