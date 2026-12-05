@@ -159,6 +159,14 @@ function updateCartSummary() {
   byId("shop-cart-summary").hidden = !summaryLine;
   byId("shop-cart-warning").hidden = !isShortage;
   byId("shop-save").hidden = !quoteId;
+  const liveCheckout = byId("shop-live-checkout");
+  liveCheckout.hidden = live || line?.status !== "available";
+  if (!liveCheckout.hidden) {
+    const params = new URLSearchParams({
+      sku: draft.sku, area_m2: draft.area_m2, reserve_percent: draft.reserve_percent,
+    });
+    liveCheckout.href = `/live/cart?${params}`;
+  }
   if (!summaryLine) return;
   byId("shop-cart-summary-count").textContent = `${line ? line.required_packs : order.packs} уп.`;
   byId("shop-cart-total-price").textContent = money.format(summaryLine.total_kopecks / 100);
@@ -287,7 +295,6 @@ function updateOrder(result) {
   paymentButton.textContent = live ? "Проверить статус оплаты" : "Имитировать оплату";
   paymentButton.classList.toggle("secondary", live);
   paymentButton.hidden = !["awaiting_payment", "payment_sync"].includes(result.status);
-  byId("shop-demo-note").hidden = live;
   updateCartSummary();
   saveCart();
 }
@@ -643,13 +650,31 @@ async function loadCatalog() {
 }
 
 aiMode.checked = false;
+byId("shop-checkout-mode").textContent = live
+  ? "Заказ сохранится в тестовой 1С. Счёт выставит ЮKassa."
+  : "Демонстрационная корзина. Заказ хранится на витрине. Для записи в 1С нужен доступ к стенду.";
+byId("shop-save").textContent = live ? "Создать заказ в тестовой 1С" : "Сохранить демонстрационный заказ";
 showPage();
 restoreCart();
 loadCatalog();
 loadChatConfig();
 
 if (live) {
-  byId("shop-payment").textContent = "Проверить оплату";
   byId("shop-footer").textContent = "Заказы записываются в тестовую 1С. Счета выставляются в тестовом магазине ЮKassa.";
-  if (liveOrderId) action(async () => updateOrder(await request(`${ordersPath}/${liveOrderId}`)));
+  const params = new URLSearchParams(location.search);
+  if (location.pathname === cartUrl && params.has("sku")) {
+    action(async () => {
+      const nextDraft = {
+        sku: params.get("sku"),
+        area_m2: params.get("area_m2"),
+        reserve_percent: params.get("reserve_percent"),
+      };
+      const quote = await request("/quotes", "POST", nextDraft);
+      draft = nextDraft;
+      showQuote(quote);
+      window.history.replaceState(null, "", cartUrl);
+    });
+  } else if (liveOrderId) {
+    action(async () => updateOrder(await request(`${ordersPath}/${liveOrderId}`)));
+  }
 }
