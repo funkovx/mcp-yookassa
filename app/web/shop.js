@@ -159,14 +159,6 @@ function updateCartSummary() {
   byId("shop-cart-summary").hidden = !summaryLine;
   byId("shop-cart-warning").hidden = !isShortage;
   byId("shop-save").hidden = !quoteId;
-  const liveCheckout = byId("shop-live-checkout");
-  liveCheckout.hidden = live || line?.status !== "available";
-  if (!liveCheckout.hidden) {
-    const params = new URLSearchParams({
-      sku: draft.sku, area_m2: draft.area_m2, reserve_percent: draft.reserve_percent,
-    });
-    liveCheckout.href = `/live/cart?${params}`;
-  }
   if (!summaryLine) return;
   byId("shop-cart-summary-count").textContent = `${line ? line.required_packs : order.packs} уп.`;
   byId("shop-cart-total-price").textContent = money.format(summaryLine.total_kopecks / 100);
@@ -263,36 +255,31 @@ function updateOrder(result) {
   byId("shop-order-summary").textContent =
     `${result.packs} уп. · ${money.format(result.total_kopecks / 100)}`;
   const statusText = {
-    order_created: "Заказ сохранён.",
+    order_created: "Заказ оформлен. Можно перейти к оплате.",
     awaiting_payment: live
       ? paymentUrl
         ? "Оплатите тестовый счёт на странице ЮKassa. Затем вернитесь сюда и проверьте статус."
         : "ЮKassa зарегистрировала счёт, но ссылка на оплату недоступна."
       : "Демонстрационный счёт готов. Нажмите «Имитировать оплату», чтобы завершить сценарий.",
-    payment_confirmed: live ? "Оплата подтверждена ЮKassa и записана в заказ 1С." : "Демонстрационная оплата завершена.",
-    payment_sync: "ЮKassa подтвердила оплату. Повторите проверку, чтобы обновить 1С.",
+    payment_confirmed: live ? "Оплата подтверждена." : "Демонстрационная оплата завершена.",
+    payment_sync: "ЮKassa подтвердила оплату. Обновляем заказ.",
     invoice_review: "Нужна сверка счёта в ЮKassa.",
     invoice_expired: "Срок действия счёта истёк.",
-    onec_review: "Ожидаем подтверждение записи в 1С.",
-    new: "Заказ ожидает записи в 1С.",
+    onec_review: "Оформление заказа ещё не подтверждено.",
+    new: "Заказ оформляется.",
     cancelled: "Заказ отменён на витрине.",
   };
-  byId("shop-order-state").textContent = [
-    statusText[result.status],
-    result.onec_number && `Заказ 1С ${result.onec_number}.`,
-    result.invoice_id && live && `Счёт ${result.invoice_id}.`,
-    result.payment_id && live && `Платёж ${result.payment_id}.`,
-  ].filter(Boolean).join(" ");
+  byId("shop-order-state").textContent = statusText[result.status];
   const paymentLink = byId("shop-payment-link");
   paymentLink.hidden = !paymentUrl;
   if (paymentUrl) paymentLink.href = paymentUrl;
   else paymentLink.removeAttribute("href");
   if (live) liveOrderId = result.id;
   const invoiceButton = byId("shop-invoice");
-  invoiceButton.textContent = live ? "Выставить счёт через MCP ЮKassa" : "Создать демонстрационный счёт";
+  invoiceButton.textContent = live ? "Подготовить оплату" : "Подготовить демооплату";
   invoiceButton.hidden = result.status !== "order_created";
   const paymentButton = byId("shop-payment");
-  paymentButton.textContent = live ? "Проверить статус оплаты" : "Имитировать оплату";
+  paymentButton.textContent = live ? "Обновить статус" : "Имитировать оплату";
   paymentButton.classList.toggle("secondary", live);
   paymentButton.hidden = !["awaiting_payment", "payment_sync"].includes(result.status);
   updateCartSummary();
@@ -324,13 +311,29 @@ byId("shop-save").addEventListener("click", () => action(async () => {
   const result = await request(`${ordersPath}/${quoteId}`, "PUT", draft);
   quoteId = null;
   updateOrder(result);
+  if (result.status === "order_created") {
+    updateOrder(await request(`${ordersPath}/${result.id}/invoice`, "POST"));
+  }
 }));
 byId("shop-invoice").addEventListener("click", () => action(async () => {
   updateOrder(await request(`${ordersPath}/${order.id}/invoice`, "POST"));
 }));
-byId("shop-payment").addEventListener("click", () => action(async () => {
-  updateOrder(await request(`${ordersPath}/${order.id}/${live ? "check" : "simulate-payment"}`, "POST"));
-}));
+function refreshPayment() {
+  return action(async () => {
+    updateOrder(await request(`${ordersPath}/${order.id}/${live ? "check" : "simulate-payment"}`, "POST"));
+  });
+}
+
+byId("shop-payment").addEventListener("click", refreshPayment);
+let awaitingCheckoutReturn = false;
+byId("shop-payment-link").addEventListener("click", () => {
+  awaitingCheckoutReturn = true;
+});
+window.addEventListener("focus", () => {
+  if (!awaitingCheckoutReturn || pending || order?.status !== "awaiting_payment") return;
+  awaitingCheckoutReturn = false;
+  refreshPayment();
+});
 
 function setCartDraft(nextDraft) {
   return action(async () => {
@@ -650,10 +653,8 @@ async function loadCatalog() {
 }
 
 aiMode.checked = false;
-byId("shop-checkout-mode").textContent = live
-  ? "Заказ сохранится в тестовой 1С. Счёт выставит ЮKassa."
-  : "Демонстрационная корзина. Заказ хранится на витрине. Для записи в 1С нужен доступ к стенду.";
-byId("shop-save").textContent = live ? "Создать заказ в тестовой 1С" : "Сохранить демонстрационный заказ";
+byId("shop-checkout-mode").textContent = "Демонстрационная оплата";
+byId("shop-checkout-mode").hidden = live;
 showPage();
 restoreCart();
 loadCatalog();
@@ -661,20 +662,7 @@ loadChatConfig();
 
 if (live) {
   byId("shop-footer").textContent = "Заказы записываются в тестовую 1С. Счета выставляются в тестовом магазине ЮKassa.";
-  const params = new URLSearchParams(location.search);
-  if (location.pathname === cartUrl && params.has("sku")) {
-    action(async () => {
-      const nextDraft = {
-        sku: params.get("sku"),
-        area_m2: params.get("area_m2"),
-        reserve_percent: params.get("reserve_percent"),
-      };
-      const quote = await request("/quotes", "POST", nextDraft);
-      draft = nextDraft;
-      showQuote(quote);
-      window.history.replaceState(null, "", cartUrl);
-    });
-  } else if (liveOrderId) {
+  if (liveOrderId) {
     action(async () => updateOrder(await request(`${ordersPath}/${liveOrderId}`)));
   }
 }
