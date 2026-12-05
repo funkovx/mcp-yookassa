@@ -357,6 +357,7 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
+  color-scheme: only light;
   background: var(--chat-surface);
   color: var(--chat-text);
   border: 1px solid var(--chat-border);
@@ -373,16 +374,6 @@
   --chat-placeholder: #5e4e47;
   --chat-radius: 8px;
   height: 440px;
-}
-@media (prefers-color-scheme: dark) {
-  .storefront .shop-help[data-conversation] {
-    --chat-surface: #1b2028;
-    --chat-text: #f3f4f6;
-    --chat-border: #6a788a;
-    --chat-rule: #424c5a;
-    --chat-bubble: #2a323e;
-    --chat-placeholder: #bbc3ce;
-  }
 }
 .shop-help-bar {
   display: flex;
