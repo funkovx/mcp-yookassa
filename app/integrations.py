@@ -1,5 +1,6 @@
 import base64
 import json
+import logging
 import os
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -8,6 +9,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
 
 from .catalog import Product
+
+
+logger = logging.getLogger(__name__)
 
 
 class IntegrationError(Exception):
@@ -35,6 +39,8 @@ def request(url, headers, method="GET", body=None, rpc_id=None):
                 raise IntegrationError("MCP не вернул ответ")
             return json.loads(res.read(2_000_000)), session
     except (OSError, ValueError) as error:
+        logger.warning("Upstream request failed: service=%s method=%s kind=%s status=%s",
+                       urlsplit(url).hostname, method, type(error).__name__, getattr(error, "code", None))
         raise IntegrationError("Сервис не подтвердил операцию") from error
 
 
@@ -54,6 +60,8 @@ def mcp(tool, arguments):
             body["id"] = rpc_id
         response, session = request(url, headers, "POST", body, rpc_id)
         if "error" in response:
+            logger.warning("MCP RPC rejected: method=%s code=%s", method,
+                           response["error"].get("code"))
             raise IntegrationError("Конкурсный MCP вернул ошибку")
         if session:
             headers["Mcp-Session-Id"] = session
@@ -81,6 +89,7 @@ def mcp(tool, arguments):
                     continue
                 if isinstance(parsed, dict):
                     return parsed
+    logger.warning("MCP tool did not confirm operation: tool=%s isError=%s", tool, bool(result.get("isError")))
     raise IntegrationError("Конкурсный MCP не подтвердил операцию")
 
 

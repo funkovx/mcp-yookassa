@@ -69,21 +69,35 @@ async function action(work) {
   }
 }
 
+function cartCard(line, label) {
+  const title = element("h3", line.product.name);
+  const marker = element("span", label, "shop-cart-marker");
+  const count = element("p", `Нужно ${line.required_packs} уп. · в наличии ${line.product.stock_packs} уп.`);
+  const price = element("strong", money.format(line.total_kopecks / 100), "shop-cart-price");
+  const card = element("article", "", "shop-cart-item");
+  card.append(marker, title, count, price);
+  return card;
+}
+
 function showQuote(quote) {
   const line = quote.requested;
   const canSave = line.status === "available";
-  byId("shop-quote-details").textContent =
-    `${line.product.name} · нужно ${line.required_packs} уп. · в наличии ${line.product.stock_packs} уп. · ${money.format(line.total_kopecks / 100)}`;
-  byId("shop-alternatives").replaceChildren(...quote.alternatives.map((alternative) =>
-    button(`Выбрать: ${alternative.product.name} · ${money.format(alternative.total_kopecks / 100)}`,
-      () => sendChat(alternative.product.sku, { displayName: alternative.product.name })),
-  ));
+  byId("shop-quote-details").replaceChildren(cartCard(line, canSave ? "Выбранная плитка" : "Не хватает на складе"));
+  byId("shop-alternatives").replaceChildren(...quote.alternatives.map((alternative) => {
+    const card = cartCard(alternative, "Подходящая замена");
+    const choose = button("Выбрать замену", () => sendChat(alternative.product.sku, { displayName: alternative.product.name }));
+    choose.setAttribute("aria-label", `Выбрать замену: ${alternative.product.name}`);
+    card.append(choose);
+    return card;
+  }));
   if (!canSave && quote.alternatives.length === 0) {
     byId("shop-alternatives").replaceChildren(element("p", "Подходящей замены в каталоге нет."));
   }
   quoteId = canSave ? crypto.randomUUID() : null;
   byId("shop-save").hidden = !canSave;
   byId("shop-quote").hidden = false;
+  byId("shop-quote-link").hidden = false;
+  byId("shop-basket-empty").hidden = true;
 }
 
 async function sendChat(text, { displayName = text, mode = "local", onReply = () => {} } = {}) {
@@ -99,6 +113,8 @@ async function sendChat(text, { displayName = text, mode = "local", onReply = ()
     if (!changed && !reply.ready_to_quote) return;
     quoteId = null;
     byId("shop-quote").hidden = true;
+    byId("shop-quote-link").hidden = true;
+    byId("shop-basket-empty").hidden = Boolean(order);
     if (reply.ready_to_quote) showQuote(await request("/quotes", "POST", draft));
   });
 }
@@ -106,8 +122,9 @@ async function sendChat(text, { displayName = text, mode = "local", onReply = ()
 function updateOrder(result) {
   order = result;
   byId("shop-order").hidden = false;
+  byId("shop-basket-empty").hidden = true;
   byId("shop-order-summary").textContent =
-    `Заказ ${result.id} · ${result.sku} · ${result.packs} уп. · ${money.format(result.total_kopecks / 100)}`;
+    `${result.packs} уп. · ${money.format(result.total_kopecks / 100)}`;
   const statusText = {
     order_created: "Заказ сохранён.",
     awaiting_payment: "Счёт выставлен. Ожидается оплата.",
@@ -189,20 +206,23 @@ async function loadChatConfig() {
     const config = await request(`${chatPath}/config`);
     if (config.ai_enabled) {
       aiMode.disabled = false;
-      status.textContent = "Режим ИИ использует платные запросы.";
+      aiMode.checked = !live;
+      status.textContent = "Помощник отвечает по каталогу.";
     }
   } catch {
     status.textContent = "Режим ИИ недоступен. Работает локальный режим.";
   }
 }
 
+byId("shop-chat-link").addEventListener("click", () => {
+  byId("shop-input").focus({ preventScroll: true });
+});
+
 aiMode.checked = false;
 loadCatalog();
 loadChatConfig();
 
 if (live) {
-  byId("shop-live-link").href = "/shop";
-  byId("shop-live-link").textContent = "Открыть публичную витрину";
   byId("shop-payment").textContent = "Проверить оплату";
   byId("shop-footer").textContent = "Заказы записываются в тестовую 1С. Счета выставляются в тестовом магазине ЮKassa.";
   const previous = sessionStorage.getItem(lastOrderKey);

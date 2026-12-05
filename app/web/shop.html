@@ -13,11 +13,11 @@
   <main>
     <header>
       <div class="shop-topbar">
-        <a class="shop-brand shop-link" href="/shop">ReD</a>
+        <a class="shop-brand shop-link" href="/">ReD</a>
         <nav aria-label="Разделы витрины">
           <a class="shop-link" href="#catalog-title">Каталог</a>
-          <a class="shop-link" href="#chat-title">Подбор плитки</a>
-          <a class="shop-link" id="shop-live-link" href="/live/">Прогон с ЮKassa и 1С</a>
+          <a class="shop-link" id="shop-chat-link" href="#chat-title">Чат с помощником</a>
+          <a class="shop-link shop-nav-cart" href="#shop-basket">Корзина</a>
         </nav>
       </div>
       <h1 class="shop-heading">Каталог отделочных материалов</h1>
@@ -25,12 +25,12 @@
     </header>
     <div class="workspace shop-workspace">
       <section class="panel" aria-labelledby="catalog-title">
-        <h2 id="catalog-title">Каталог</h2>
+        <h2 id="catalog-title" tabindex="-1">Каталог</h2>
         <div id="shop-catalog"></div>
         <p id="shop-catalog-status" role="status">Загружаем каталог…</p>
       </section>
       <section class="panel" aria-labelledby="chat-title">
-        <h2 id="chat-title">Подбор плитки</h2>
+        <h2 id="chat-title" tabindex="-1">Подбор плитки</h2>
         <div id="shop-messages" role="log" aria-live="polite">
           <p>Напишите, какую плитку ищете, площадь и запас.</p>
         </div>
@@ -38,7 +38,7 @@
         <form id="shop-chat">
           <label for="shop-input">Ваш запрос</label>
           <div class="chat-controls">
-            <input id="shop-input" maxlength="400" placeholder="Например, серая плитка на 18 м²" required>
+            <input id="shop-input" maxlength="400" placeholder="Плитка на 18 м²" required>
             <button type="submit">Отправить</button>
           </div>
           <label class="shop-model-option">
@@ -48,21 +48,25 @@
           <p id="shop-model-status">Работает локальный режим.</p>
         </form>
         <p id="shop-feedback" role="status"></p>
-        <section id="shop-quote" hidden aria-labelledby="shop-quote-title">
-          <h3 id="shop-quote-title">Расчёт корзины</h3>
-          <p id="shop-quote-details"></p>
-          <div id="shop-alternatives"></div>
-          <button type="button" id="shop-save" hidden>Сохранить заказ</button>
-        </section>
+        <a class="shop-link" id="shop-quote-link" href="#shop-basket" hidden>Посмотреть корзину</a>
       </section>
     </div>
-    <section class="panel shop-order" id="shop-order" hidden aria-labelledby="shop-order-title">
-      <h2 id="shop-order-title">Заказ и оплата</h2>
-      <p id="shop-order-summary"></p>
-      <p id="shop-order-state" role="status"></p>
-      <button id="shop-invoice" type="button" hidden>Выставить счёт</button>
-      <a class="shop-link" id="shop-payment-link" target="_blank" rel="noopener noreferrer" hidden>Открыть тестовую оплату</a>
-      <button id="shop-payment" type="button" hidden>Подтвердить оплату</button>
+    <section class="panel shop-basket" id="shop-basket" aria-labelledby="shop-basket-title" tabindex="-1">
+      <h2 id="shop-basket-title">Корзина</h2>
+      <p id="shop-basket-empty">Выберите плитку и укажите площадь в чате.</p>
+      <section id="shop-quote" hidden aria-label="Расчёт корзины">
+        <div id="shop-quote-details"></div>
+        <div id="shop-alternatives"></div>
+        <button type="button" id="shop-save" hidden>Сохранить заказ</button>
+      </section>
+      <section class="shop-order" id="shop-order" hidden aria-labelledby="shop-order-title">
+        <h3 id="shop-order-title">Заказ и оплата</h3>
+        <p id="shop-order-summary"></p>
+        <p id="shop-order-state" role="status"></p>
+        <button id="shop-invoice" type="button" hidden>Выставить счёт</button>
+        <a class="shop-link" id="shop-payment-link" target="_blank" rel="noopener noreferrer" hidden>Открыть тестовую оплату</a>
+        <button id="shop-payment" type="button" hidden>Подтвердить оплату</button>
+      </section>
     </section>
     <footer id="shop-footer">Каталог синтетический. Операции оплаты выполняются в демонстрационном режиме.</footer>
   </main>

@@ -19,26 +19,32 @@ web_dir = Path(__file__).with_name("web")
 app.mount("/assets", StaticFiles(directory=web_dir), name="assets")
 
 
-@app.get("/", include_in_schema=False)
+@app.get("/calculator", include_in_schema=False)
 def demo_page() -> FileResponse:
     return FileResponse(web_dir / "index.html")
 
 
+@app.get("/", include_in_schema=False)
 @app.get("/shop", include_in_schema=False)
 def shop_page() -> FileResponse:
     return FileResponse(web_dir / "shop.html")
 
 
+def public_ai_enabled() -> bool:
+    enabled_for_site = os.environ.get("RED_PUBLIC_STAND") != "1" or os.environ.get("RED_PUBLIC_AI") == "1"
+    return enabled_for_site and deepseek_enabled()
+
+
 @app.post("/shop/chat")
 def shop_chat(request: ChatRequest) -> ChatReply:
-    if os.environ.get("RED_PUBLIC_STAND") == "1":
+    if not public_ai_enabled():
         request = request.model_copy(update={"mode": "local"})
     return chat(request)
 
 
 @app.get("/shop/chat/config")
 def shop_chat_config() -> dict[str, bool]:
-    return {"ai_enabled": os.environ.get("RED_PUBLIC_STAND") != "1" and deepseek_enabled()}
+    return {"ai_enabled": public_ai_enabled()}
 
 
 class QuoteRequest(BaseModel):
