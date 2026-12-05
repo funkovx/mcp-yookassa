@@ -4,82 +4,152 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
-  <title>Магазин плитки · ReD</title>
+  <title>Стройматериалы · ReD</title>
   <link rel="stylesheet" href="/assets/demo.css">
   <link rel="stylesheet" href="/assets/shop.css">
   <script src="/assets/shop.js" defer></script>
 </head>
-<body class="shop-page">
+<body class="storefront">
   <main>
-    <header>
-      <div class="shop-topbar">
-        <a class="shop-brand shop-link" href="/">ReD</a>
-        <nav aria-label="Разделы витрины">
-          <a class="shop-link" href="#catalog-title">Каталог</a>
-          <button class="shop-help-open secondary" id="shop-chat-open" type="button" aria-haspopup="dialog" aria-controls="shop-help" aria-expanded="false">Помощник</button>
-          <a class="shop-link shop-nav-cart" href="#shop-basket">Корзина</a>
-        </nav>
-      </div>
-      <h1 class="shop-heading">Каталог отделочных материалов</h1>
-      <p class="shop-intro">Выберите плитку или попросите помощника рассчитать, сколько упаковок нужно.</p>
+    <header class="catalog-header">
+      <a class="catalog-brand" href="./">
+        <img src="/assets/storefront/red-mark.svg" width="37" height="37" alt="">
+        <span><strong>ReD</strong><small>Стройматериалы</small></span>
+      </a>
+      <nav class="catalog-actions" aria-label="Помощник и корзина">
+        <button class="secondary shop-help-trigger" id="shop-chat-open" type="button" aria-haspopup="dialog" aria-controls="shop-help" aria-expanded="false">
+          <span class="desktop-title">Помощник</span><span class="mobile-title">Помощь</span>
+        </button>
+        <button id="shop-cart-open" type="button" aria-haspopup="dialog" aria-controls="shop-basket">Корзина</button>
+      </nav>
     </header>
-    <div class="workspace shop-workspace">
-      <section class="panel" aria-labelledby="catalog-title">
-        <h2 id="catalog-title" tabindex="-1">Каталог</h2>
-        <div id="shop-catalog"></div>
-        <p id="shop-catalog-status" role="status">Загружаем каталог…</p>
-      </section>
-      <section class="panel shop-basket" id="shop-basket" aria-labelledby="shop-basket-title" tabindex="-1">
-        <h2 id="shop-basket-title">Корзина</h2>
-        <p id="shop-basket-empty">Добавьте плитку из каталога или спросите помощника.</p>
-        <p id="shop-feedback" role="status"></p>
-        <section id="shop-quote" hidden aria-label="Расчёт корзины">
-          <div id="shop-quote-details"></div>
-          <div id="shop-alternatives"></div>
-          <form id="shop-quantity">
-            <label for="shop-packs">Упаковок</label>
-            <div class="chat-controls">
-              <input id="shop-packs" type="number" min="1" max="1000" step="1" required>
-              <button type="submit" class="secondary">Пересчитать</button>
-            </div>
-          </form>
-          <button type="button" id="shop-save" hidden>Сохранить заказ</button>
-        </section>
-        <section class="shop-order" id="shop-order" hidden aria-labelledby="shop-order-title">
-          <h3 id="shop-order-title">Заказ и оплата</h3>
-          <p id="shop-order-summary"></p>
-          <p id="shop-order-state" role="status"></p>
-          <button id="shop-invoice" type="button" hidden>Выставить счёт</button>
-          <a class="shop-link" id="shop-payment-link" target="_blank" rel="noopener noreferrer" hidden>Открыть тестовую оплату</a>
-          <button id="shop-payment" type="button" hidden>Подтвердить оплату</button>
-        </section>
-      </section>
-    </div>
-    <dialog class="panel shop-help" id="shop-help" aria-labelledby="chat-title">
-      <div class="shop-help-bar">
-        <h2 id="chat-title">Помощник по плитке</h2>
-        <form method="dialog"><button class="secondary shop-close" type="submit">Свернуть</button></form>
-      </div>
-      <div id="shop-messages" role="log" aria-live="polite">
-        <p>Подскажу, сколько плитки нужно, и предложу замену, если её нет в наличии.</p>
-      </div>
-      <button id="shop-example" class="secondary" type="button">Попробовать пример</button>
-      <form id="shop-chat">
-        <label for="shop-input">Ваш запрос</label>
-        <div class="chat-controls">
-          <input id="shop-input" maxlength="400" placeholder="Например, плитка на 18 м²" required autofocus>
-          <button type="submit">Отправить</button>
+
+    <nav class="catalog-categories" aria-label="Категории товаров">
+      <button type="button" data-category="" aria-pressed="true">Все товары</button>
+      <div class="catalog-category-links" id="shop-category-links"></div>
+      <button class="secondary catalog-sections" id="shop-sections-open" type="button" aria-haspopup="dialog" aria-controls="shop-sections">Все разделы ▾</button>
+    </nav>
+
+    <section class="catalog-heading" aria-labelledby="catalog-title">
+      <h1 id="catalog-title"><span class="desktop-title">Каталог стройматериалов</span><span class="mobile-title">Каталог</span></h1>
+      <p>Материалы для строительства и ремонта</p>
+    </section>
+
+    <div class="catalog-toolbar">
+      <button class="secondary" id="shop-filters-open" type="button" aria-haspopup="dialog" aria-controls="shop-filters">Фильтры</button>
+      <p id="shop-catalog-count" role="status"></p>
+      <details class="catalog-sort" id="shop-sort">
+        <summary class="secondary">Сортировка <span aria-hidden="true"></span></summary>
+        <div class="catalog-sort-options" aria-label="Порядок товаров">
+          <button type="button" data-sort="default" aria-pressed="true">По умолчанию</button>
+          <button type="button" data-sort="price-up" aria-pressed="false">Сначала дешевле</button>
+          <button type="button" data-sort="price-down" aria-pressed="false">Сначала дороже</button>
+          <button type="button" data-sort="name" aria-pressed="false">По названию А–Я</button>
         </div>
-        <label class="shop-model-option">
-          <input id="shop-ai" type="checkbox" disabled aria-describedby="shop-model-status">
-          Включить ответы ИИ
-        </label>
-        <p id="shop-model-status">Работает локальный режим.</p>
+      </details>
+    </div>
+
+    <div id="shop-catalog"></div>
+    <p id="shop-catalog-status" role="status">Загружаем каталог…</p>
+    <footer id="shop-footer" class="shop-visually-hidden">Каталог синтетический. Операции оплаты выполняются в демонстрационном режиме.</footer>
+  </main>
+
+  <button class="secondary shop-chat-launcher shop-help-trigger" type="button" aria-label="Открыть помощника магазина" aria-haspopup="dialog" aria-controls="shop-help" aria-expanded="false">
+    <img src="/assets/storefront/chat-mark.svg" width="26" height="26" alt="">
+  </button>
+
+  <dialog class="shop-drawer" id="shop-sections" aria-labelledby="shop-sections-title">
+    <div class="shop-drawer-heading">
+      <h2 id="shop-sections-title">Все разделы</h2>
+      <form method="dialog"><button class="shop-close" aria-label="Закрыть разделы">×</button></form>
+    </div>
+    <div id="shop-section-groups"></div>
+  </dialog>
+
+  <dialog class="shop-drawer" id="shop-filters" aria-labelledby="shop-filters-title">
+    <div class="shop-drawer-heading">
+      <h2 id="shop-filters-title">Фильтры</h2>
+      <form method="dialog"><button class="shop-close" aria-label="Закрыть фильтры">×</button></form>
+    </div>
+    <form id="shop-filter-form">
+      <fieldset>
+        <legend>Цена</legend>
+        <div class="shop-filter-prices">
+          <input name="min" type="number" min="0" placeholder="От, ₽" aria-label="Цена от, ₽">
+          <input name="max" type="number" min="0" placeholder="До, ₽" aria-label="Цена до, ₽">
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Категория</legend>
+        <div id="shop-filter-groups"></div>
+      </fieldset>
+      <details><summary>Наличие</summary><label><input name="in-stock" type="checkbox"> В наличии</label></details>
+      <details><summary>Производитель</summary><p>В каталоге нет данных о производителях.</p></details>
+      <details><summary>Характеристики раздела</summary><p>Характеристики указаны в карточках товаров.</p></details>
+      <div class="shop-filter-actions">
+        <button class="secondary" type="reset">Сбросить</button>
+        <button type="submit" id="shop-apply-filters">Показать товары</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="shop-drawer" id="shop-basket" aria-labelledby="shop-basket-title">
+    <div class="shop-drawer-heading">
+      <h2 id="shop-basket-title">Корзина</h2>
+      <form method="dialog"><button class="shop-close" aria-label="Закрыть корзину">×</button></form>
+    </div>
+    <p id="shop-basket-empty">Добавьте плитку из каталога или спросите помощника.</p>
+    <p id="shop-feedback" role="status"></p>
+    <section id="shop-quote" hidden aria-label="Расчёт корзины">
+      <div id="shop-quote-details"></div>
+      <button id="shop-find-alternative" type="button" hidden>Подобрать замену</button>
+      <div id="shop-alternatives"></div>
+      <form id="shop-quantity">
+        <label for="shop-packs">Упаковок</label>
+        <div class="chat-controls">
+          <input id="shop-packs" type="number" min="1" max="1000" step="1" required>
+          <button type="submit" class="secondary">Пересчитать</button>
+        </div>
       </form>
+      <button type="button" id="shop-save" hidden>Сохранить заказ</button>
+    </section>
+    <section class="shop-order" id="shop-order" hidden aria-labelledby="shop-order-title">
+      <h3 id="shop-order-title">Заказ и оплата</h3>
+      <p id="shop-order-summary"></p>
+      <p id="shop-order-state" role="status"></p>
+      <button id="shop-invoice" type="button" hidden>Выставить счёт</button>
+      <a id="shop-payment-link" target="_blank" rel="noopener noreferrer" hidden>Открыть тестовую оплату</a>
+      <button id="shop-payment" type="button" hidden>Подтвердить оплату</button>
+    </section>
+  </dialog>
+
+  <dialog class="shop-help" id="shop-help" aria-labelledby="chat-title">
+    <div class="shop-help-bar">
+      <h2 id="chat-title">Консультант магазина</h2>
+      <form method="dialog"><button class="shop-close" aria-label="Закрыть чат">×</button></form>
+    </div>
+    <div class="shop-chat-history">
+      <div id="shop-messages" role="log" aria-live="polite">
+        <p>Здравствуйте! Расскажите, что планируете сделать. Помогу с выбором и расчётом.</p>
+      </div>
       <p id="shop-chat-feedback" role="status"></p>
       <button class="secondary" id="shop-quote-link" type="button" hidden>К корзине</button>
-    </dialog>
-    <footer id="shop-footer">Каталог синтетический. Операции оплаты выполняются в демонстрационном режиме.</footer>
-  </main>
+    </div>
+    <form class="chat-controls" id="shop-chat">
+      <input id="shop-input" maxlength="400" placeholder="Напишите сообщение…" aria-label="Ваше сообщение" required autofocus>
+      <button type="submit">Отправить</button>
+    </form>
+    <div id="shop-chat-tools" hidden>
+      <label><input id="shop-ai" type="checkbox" disabled> Ответы ИИ</label>
+    </div>
+  </dialog>
+
+  <dialog class="shop-drawer" id="shop-sample" aria-labelledby="shop-sample-title">
+    <div class="shop-drawer-heading">
+      <h2 id="shop-sample-title"></h2>
+      <form method="dialog"><button class="shop-close" aria-label="Закрыть карточку">×</button></form>
+    </div>
+    <p>Это демонстрационный товар. Сейчас в магазине можно оформить заказ на плитку.</p>
+  </dialog>
 </body>
 </html>
