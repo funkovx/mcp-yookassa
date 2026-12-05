@@ -251,3 +251,29 @@ def onec_payment(ref, payment_id, order_id):
         onec(resource, method="PATCH", body={"ИдентификаторПлатежа": payment_id})
         if onec(resource, options).get("ИдентификаторПлатежа") != payment_id:
             raise IntegrationError("1С не подтвердила запись ID платежа")
+
+
+def onec_start_processing(ref, payment_id, order_id):
+    entity = f"{ORDER_ENTITY}(guid'{UUID(ref)}')"
+    state_catalog = "Catalog_СостоянияЗаказовПокупателей"
+    states = onec(state_catalog, {
+        "$filter": "Description eq 'В работе' and DeletionMark eq false",
+        "$select": "Ref_Key",
+        "$top": 2,
+    }).get("value", [])
+    if len(states) != 1:
+        raise IntegrationError("В 1С не найдено однозначное состояние «В работе»")
+    state = states[0]["Ref_Key"]
+    fields = {"$select": "Posted,Комментарий,ИдентификаторПлатежа,СостояниеЗаказа"}
+    order = onec(entity, fields)
+    if (order.get("Posted") is not False or order.get("Комментарий") != order_comment(order_id)
+            or order.get("ИдентификаторПлатежа") != payment_id):
+        raise IntegrationError("Заказ или платёж в 1С требует сверки")
+    if order.get("СостояниеЗаказа") != state:
+        onec(entity, method="PATCH", body={
+            "СостояниеЗаказа": state,
+            "СостояниеЗаказа_Type": f"StandardODATA.{state_catalog}",
+        })
+        updated = onec(entity, fields)
+        if updated.get("СостояниеЗаказа") != state or updated.get("Posted") is not False:
+            raise IntegrationError("1С не подтвердила состояние «В работе»")

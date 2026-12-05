@@ -137,6 +137,7 @@ function updateOrder(result) {
     invoice_expired: "Срок действия счёта истёк.",
     onec_review: "Ожидаем подтверждение записи в 1С.",
     new: "Заказ ожидает записи в 1С.",
+    cancelled: "Заказ отменён на витрине.",
   };
   byId("shop-order-state").textContent = [
     statusText[result.status],
@@ -246,7 +247,23 @@ async function loadChatConfig() {
   }
 }
 
-byId("shop-chat-open").addEventListener("click", () => helper.showModal());
+const openHelp = byId("shop-chat-open");
+openHelp.addEventListener("click", () => {
+  if (helper.open) {
+    helper.close();
+  } else {
+    helper.show();
+    openHelp.setAttribute("aria-expanded", "true");
+    byId("shop-input").focus();
+  }
+});
+helper.addEventListener("close", () => openHelp.setAttribute("aria-expanded", "false"));
+helper.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    helper.close();
+    openHelp.focus();
+  }
+});
 byId("shop-quote-link").addEventListener("click", () => {
   helper.close();
   byId("shop-basket").focus();

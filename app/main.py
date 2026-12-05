@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import live
+from . import live, manager
 from .catalog import CATALOG, Product
 from .orders import DemoOrder, create_order, issue_invoice, simulate_payment
 from .shop import AreaM2, ChatReply, ChatRequest, ReservePercent, chat, deepseek_enabled
@@ -168,3 +168,30 @@ def check_live_payment(order_id: UUID) -> live.LiveOrder:
 
 
 app.include_router(live_router)
+
+manager_router = APIRouter(
+    prefix="/manager", dependencies=[Depends(manager.authorize)], include_in_schema=False,
+)
+
+
+@manager_router.get("/")
+def manager_page() -> FileResponse:
+    return FileResponse(web_dir / "manager.html", headers={"Cache-Control": "no-store"})
+
+
+@manager_router.get("/orders")
+def manager_orders():
+    return manager.list_orders()
+
+
+@manager_router.post("/orders/{order_id}/check")
+def manager_check(order_id: UUID) -> live.LiveOrder:
+    return live.check_payment(order_id)
+
+
+@manager_router.post("/orders/{order_id}/decision", status_code=204)
+def manager_decision(order_id: UUID, decision: manager.Decision):
+    manager.record(order_id, decision)
+
+
+app.include_router(manager_router)

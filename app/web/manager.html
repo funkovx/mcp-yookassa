@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+  <title>Заказы · ReD</title>
+  <link rel="stylesheet" href="/assets/demo.css">
+  <link rel="stylesheet" href="/assets/shop.css">
+  <script src="/assets/manager.js" defer></script>
+</head>
+<body class="shop-page">
+  <main>
+    <header>
+      <div class="shop-topbar">
+        <a class="shop-brand shop-link" href="/">ReD</a>
+        <a class="shop-link" href="https://yookassa.ru/my/payments" target="_blank" rel="noopener noreferrer">Кабинет ЮKassa</a>
+      </div>
+      <h1 class="shop-heading">Заказы покупателей</h1>
+      <p class="shop-intro">Сверяйте оплату и берите подтверждённые заказы в работу.</p>
+    </header>
+    <button class="secondary" id="manager-refresh" type="button">Обновить список</button>
+    <p id="manager-feedback" role="status">Загружаем заказы…</p>
+    <div id="manager-orders" class="manager-orders"></div>
+  </main>
+</body>
+</html>

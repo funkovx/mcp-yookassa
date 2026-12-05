@@ -17,12 +17,15 @@ basic = HTTPBasic(auto_error=False, realm="ReD demo")
 
 
 def authorize_live(request: Request, credentials: HTTPBasicCredentials | None = Depends(basic)):
-    password = os.environ.get("RED_LIVE_PASSWORD", "")
+    require_access(request, credentials, "red", os.environ.get("RED_LIVE_PASSWORD", ""), "ReD demo")
+
+
+def require_access(request, credentials, username, password, realm):
     if not password or os.environ.get("RED_ENABLE_LIVE") != "1":
         raise HTTPException(404)
-    if (credentials is None or not compare_digest(credentials.username, "red")
+    if (credentials is None or not compare_digest(credentials.username, username)
             or not compare_digest(credentials.password.encode(), password.encode())):
-        raise HTTPException(401, "Требуется доступ к прогону", {"WWW-Authenticate": 'Basic realm="ReD demo"'})
+        raise HTTPException(401, "Требуется доступ", {"WWW-Authenticate": f'Basic realm="{realm}"'})
     if request.method != "GET" and request.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}:
         raise HTTPException(403, "Вызов с другого сайта")
 

@@ -16,7 +16,7 @@
         <a class="shop-brand shop-link" href="/">ReD</a>
         <nav aria-label="Разделы витрины">
           <a class="shop-link" href="#catalog-title">Каталог</a>
-          <button class="shop-help-open secondary" id="shop-chat-open" type="button" aria-haspopup="dialog">Помощник</button>
+          <button class="shop-help-open secondary" id="shop-chat-open" type="button" aria-haspopup="dialog" aria-controls="shop-help" aria-expanded="false">Помощник</button>
           <a class="shop-link shop-nav-cart" href="#shop-basket">Корзина</a>
         </nav>
       </div>
@@ -58,7 +58,7 @@
     <dialog class="panel shop-help" id="shop-help" aria-labelledby="chat-title">
       <div class="shop-help-bar">
         <h2 id="chat-title">Помощник по плитке</h2>
-        <form method="dialog"><button class="secondary shop-close" aria-label="Закрыть чат" type="submit">×</button></form>
+        <form method="dialog"><button class="secondary shop-close" type="submit">Свернуть</button></form>
       </div>
       <div id="shop-messages" role="log" aria-live="polite">
         <p>Подскажу, сколько плитки нужно, и предложу замену, если её нет в наличии.</p>

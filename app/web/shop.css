@@ -97,6 +97,7 @@
 .shop-help-open { min-height: 36px; border-radius: 999px; padding: .35rem .85rem; }
 .shop-page .shop-help {
   position: fixed;
+  z-index: 4;
   inset: auto clamp(12px, 3vw, 36px) clamp(12px, 3vw, 36px) auto;
   margin: 0;
   padding: clamp(16px, 3vw, 24px);
@@ -105,10 +106,10 @@
   color: var(--text);
   box-shadow: 0 15px 55px #3c23163d;
 }
-.shop-help::backdrop { background: #2f1e1630; }
+
 .shop-help-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .85rem; }
 .shop-help-bar h2 { margin: 0; }
-.shop-help-bar .shop-close { min-width: 44px; font-size: 1.3rem; padding: 0; }
+.shop-help-bar .shop-close { min-width: 44px; font-size: .9rem; padding: .3rem .6rem; }
 #shop-chat-feedback:empty { display: none; }
 #shop-quantity { margin-top: 1rem; }
 #shop-packs { max-width: 7rem; }
@@ -116,3 +117,6 @@
   .shop-workspace { grid-template-columns: 1fr; }
   .shop-basket { position: static; }
 }
+.manager-orders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: .85rem; }
+.manager-orders p { overflow-wrap: anywhere; }
+.manager-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
