@@ -1,10 +1,14 @@
 const byId = (id) => document.getElementById(id);
-const money = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
+const money = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", minimumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat("ru-RU");
+const plurals = new Intl.PluralRules("ru-RU");
 const feedback = byId("shop-feedback");
 const helper = byId("shop-help");
+const basket = byId("shop-basket");
 const productsBySku = new Map();
 const catalog = byId("shop-catalog");
 const log = byId("shop-messages");
+const historyPanel = log.parentElement;
 const send = byId("shop-chat").querySelector("button");
 const aiMode = byId("shop-ai");
 const live = location.pathname.startsWith("/live/");
@@ -47,12 +51,12 @@ function button(label, action) {
 
 function message(text, isBuyer = false) {
   log.append(element("p", text, isBuyer ? "buyer" : ""));
-  log.scrollTop = log.scrollHeight;
+  historyPanel.scrollTop = historyPanel.scrollHeight;
 }
 
 function setBusy(value) {
   pending = value;
-  const fixed = [send, byId("shop-example"), byId("shop-save"), byId("shop-invoice"), byId("shop-payment"), byId("shop-quantity").querySelector("button")];
+  const fixed = [send, byId("shop-save"), byId("shop-invoice"), byId("shop-payment"), byId("shop-quantity").querySelector("button")];
   const dynamic = document.querySelectorAll("#shop-catalog button, #shop-alternatives button");
   for (const control of [...fixed, ...dynamic]) control.disabled = value;
 }
@@ -71,26 +75,45 @@ async function action(work, status = feedback) {
   }
 }
 
-function cartCard(line, label) {
-  const title = element("h3", line.product.name);
-  const marker = element("span", label, "shop-cart-marker");
-  const count = element("p", `Нужно ${line.required_packs} уп. · в наличии ${line.product.stock_packs} уп.`);
-  const price = element("strong", money.format(line.total_kopecks / 100), "shop-cart-price");
-  const card = element("article", "", "shop-cart-item");
-  card.append(marker, title, count, price);
-  return card;
+function cartName(product) {
+  return product.name.replace(/ плитка$/, "");
+}
+
+function packageCount(count) {
+  return `${count} ${{one: "упаковки", few: "упаковок", many: "упаковок"}[plurals.select(count)]}`;
 }
 
 function showQuote(quote) {
   const line = quote.requested;
   const canSave = line.status === "available";
-  byId("shop-quote-details").replaceChildren(cartCard(line, canSave ? "Выбранная плитка" : "Не хватает на складе"));
+  const stats = element("dl", "", "shop-cart-stats");
+  stats.append(
+    element("dt", "Нужно"), element("dd", `${line.required_packs} уп.`),
+    element("dt", "В наличии"), element("dd", `${line.product.stock_packs} уп.`),
+    element("dt", "Расчётная сумма"), element("dd", money.format(line.total_kopecks / 100)),
+  );
+  const area = `${decimal.format(draft.area_m2)} м²`;
+  const reserve = Number(draft.reserve_percent);
+  const details = byId("shop-quote-details");
+  details.replaceChildren(
+    element("h3", cartName(line.product)),
+    element("p", reserve ? `${area} + ${reserve}% запаса` : area, "shop-cart-meta"),
+    stats,
+  );
+  if (!canSave) {
+    const shortage = line.required_packs - line.product.stock_packs;
+    details.append(element("p", `Не хватает ${packageCount(shortage)}`, "shop-shortage"));
+  }
+  byId("shop-find-alternative").hidden = quote.alternatives.length === 0;
+  byId("shop-quantity").hidden = !canSave;
   byId("shop-packs").value = line.required_packs;
   byId("shop-alternatives").replaceChildren(...quote.alternatives.map((alternative) => {
-    const card = cartCard(alternative, "Подходящая замена");
-    const choose = button("Выбрать замену", () => setCartDraft({ ...draft, sku: alternative.product.sku }));
-    choose.setAttribute("aria-label", `Выбрать замену: ${alternative.product.name}`);
-    card.append(choose);
+    const card = element("article", "");
+    card.append(
+      element("h3", cartName(alternative.product)),
+      element("p", `${alternative.required_packs} из ${alternative.product.stock_packs} уп. в наличии · ${money.format(alternative.total_kopecks / 100)}`, "shop-cart-meta"),
+      button("Заменить плитку", () => setCartDraft({ ...draft, sku: alternative.product.sku })),
+    );
     return card;
   }));
   if (!canSave && quote.alternatives.length === 0) {
@@ -103,11 +126,13 @@ function showQuote(quote) {
   byId("shop-basket-empty").hidden = true;
 }
 
-async function sendChat(text, { displayName = text, mode = "local", onReply = () => {} } = {}) {
+async function sendChat(text, { mode, onReply }) {
   await action(async () => {
+    helper.setAttribute("data-conversation", "");
+    byId("shop-chat-tools").hidden = aiMode.disabled;
+    message(text, true);
     const reply = await request(chatPath, "POST", { message: text, draft, mode });
     onReply();
-    message(displayName, true);
     const changed = ["sku", "area_m2", "reserve_percent"].some(
       (field) => (reply.draft[field] ?? null) !== (draft[field] ?? null),
     );
@@ -166,7 +191,7 @@ byId("shop-chat").addEventListener("submit", (event) => {
     },
   });
 });
-byId("shop-example").addEventListener("click", () => sendChat("Серая плитка на 18 м² с запасом 15%"));
+byId("shop-find-alternative").addEventListener("click", () => byId("shop-alternatives").querySelector("button")?.focus());
 byId("shop-save").addEventListener("click", () => action(async () => {
   if (!quoteId) return;
   updateOrder(await request(`${ordersPath}/${quoteId}`, "PUT", draft));
@@ -190,6 +215,7 @@ function setCartDraft(nextDraft) {
 
 function addProduct(product) {
   const count = draft.sku === product.sku ? Number(byId("shop-packs").value || 0) + 1 : 1;
+  if (!basket.open) basket.showModal();
   return setCartDraft({
     sku: product.sku,
     area_m2: (Number(product.pack_area_m2) * count).toFixed(2),
@@ -208,66 +234,238 @@ byId("shop-quantity").addEventListener("submit", (event) => {
   });
 });
 
-async function loadCatalog() {
-  const status = byId("shop-catalog-status");
-  try {
-    const products = await request("/catalog");
-    for (const product of products) {
-      productsBySku.set(product.sku, product);
-      const item = element("article", "", "shop-product");
-      const swatch = element("div", "", "shop-swatch");
-      swatch.dataset.sku = product.sku;
-      swatch.setAttribute("aria-hidden", "true");
-      const body = element("div", "", "shop-product-body");
-      body.append(
-        element("h3", product.name),
-        element("p", `${product.pack_area_m2} м² в упаковке · ${money.format(product.pack_price_kopecks / 100)}`),
-        button("В корзину", () => addProduct(product)),
-      );
-      item.append(swatch, body);
-      catalog.append(item);
-    }
-    status.textContent = "";
-  } catch {
-    status.textContent = "Каталог пока недоступен. Обновите страницу для повторной попытки.";
-  }
-}
-
 async function loadChatConfig() {
-  const status = byId("shop-model-status");
   try {
     const config = await request(`${chatPath}/config`);
     if (config.ai_enabled) {
       aiMode.disabled = false;
       aiMode.checked = !live;
-      status.textContent = "Помощник отвечает по каталогу.";
+      byId("shop-chat-tools").hidden = !helper.hasAttribute("data-conversation");
     }
   } catch {
-    status.textContent = "Режим ИИ недоступен. Работает локальный режим.";
+    aiMode.disabled = true;
   }
 }
 
-const openHelp = byId("shop-chat-open");
-openHelp.addEventListener("click", () => {
-  if (helper.open) {
-    helper.close();
-  } else {
+const helpTriggers = document.querySelectorAll(".shop-help-trigger");
+let helpOpener;
+for (const trigger of helpTriggers) {
+  trigger.addEventListener("click", () => {
+    if (helper.open) {
+      helper.close();
+      return;
+    }
+    helpOpener = trigger;
     helper.show();
-    openHelp.setAttribute("aria-expanded", "true");
-    byId("shop-input").focus();
+    for (const control of helpTriggers) control.setAttribute("aria-expanded", "true");
+    byId("shop-input").focus({ preventScroll: true });
+    historyPanel.scrollTop = historyPanel.scrollHeight;
+  });
+}
+helper.addEventListener("close", () => {
+  for (const control of helpTriggers) control.setAttribute("aria-expanded", "false");
+  if (!basket.open && (helper.contains(document.activeElement) || document.activeElement === document.body)) {
+    helpOpener?.focus();
   }
 });
-helper.addEventListener("close", () => openHelp.setAttribute("aria-expanded", "false"));
 helper.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     helper.close();
-    openHelp.focus();
+    helpOpener?.focus();
   }
 });
 byId("shop-quote-link").addEventListener("click", () => {
   helper.close();
-  byId("shop-basket").focus();
+  basket.showModal();
 });
+
+const categoryGroups = [
+  ["Строительство", ["Кирпич и блоки", "Утеплители", "Пиломатериалы", "Кровля и фасад", "Сухие смеси", "Гидроизоляция"]],
+  ["Отделка", ["Плитка", "Краски и грунтовки", "Напольные покрытия", "Листовые материалы"]],
+  ["Монтаж и оснащение", ["Крепёж", "Электрика", "Инструменты", "Вентиляция", "Сантехника"]],
+];
+const desktopCategories = [
+  ["Плитка"], ["Сухие смеси"], ["Утеплители"], ["Краски и грунтовки", "Краски"],
+  ["Крепёж"], ["Инструменты"], ["Сантехника"], ["Электрика"],
+];
+const samples = [
+  { title: "Гипсовая штукатурка", mobileTitle: "Штукатурка", category: "Сухие смеси", caption: "Сухие смеси",
+    pack_price_kopecks: 59000, unit: "мешок", size: "30 кг", stock_packs: 38, stockUnit: "мешков", image: "plaster" },
+  { title: "Минеральная вата", category: "Утеплители", caption: "Теплоизоляция",
+    pack_price_kopecks: 129000, unit: "уп.", size: "50 мм", stock_packs: 16, stockUnit: "уп.", image: "wool" },
+];
+const tileNames = { "TILE-GRAY": "Серая плитка", "TILE-SAND": "Песочная плитка", "TILE-WALL": "Белая плитка" };
+const filterForm = byId("shop-filter-form");
+const sectionsDialog = byId("shop-sections");
+let applied = new FormData(filterForm);
+let category = "";
+let sort = "default";
+let storefrontProducts = [];
+
+function categoryButton(value, label = value) {
+  const control = element("button", label);
+  control.type = "button";
+  control.dataset.category = value;
+  return control;
+}
+
+for (const [value, label] of desktopCategories) {
+  byId("shop-category-links").append(categoryButton(value, label));
+}
+for (const [heading, categories] of categoryGroups) {
+  const menu = element("section", "", "shop-category-group");
+  const filters = element("section", "", "shop-category-group");
+  menu.append(element("h3", heading));
+  filters.append(element("h3", heading));
+  for (const value of categories) {
+    menu.append(categoryButton(value));
+    const label = element("label", "");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.name = "category";
+    input.value = value;
+    label.append(input, value);
+    filters.append(label);
+  }
+  byId("shop-section-groups").append(menu);
+  byId("shop-filter-groups").append(filters);
+}
+
+const categoryButtons = document.querySelectorAll("[data-category]");
+for (const control of categoryButtons) {
+  control.addEventListener("click", () => {
+    category = control.dataset.category;
+    for (const checkbox of filterForm.querySelectorAll('[name="category"]')) {
+      checkbox.checked = checkbox.value === category;
+    }
+    applied = new FormData(filterForm);
+    renderCatalog();
+    if (sectionsDialog.open) sectionsDialog.close();
+  });
+}
+
+function matchingProducts(filters) {
+  const selected = filters.getAll("category");
+  const min = filters.get("min");
+  const max = filters.get("max");
+  return storefrontProducts.filter((product) => {
+    const categoryMatches = selected.length ? selected.includes(product.category) : product.featured;
+    const price = product.pack_price_kopecks / 100;
+    return categoryMatches && (!min || price >= Number(min)) && (!max || price <= Number(max))
+      && (!filters.has("in-stock") || product.stock_packs > 0);
+  });
+}
+
+function productCount(count) {
+  const noun = {one: "товар", few: "товара", many: "товаров"}[plurals.select(count)];
+  return `${count} ${noun}`;
+}
+
+function selectSample(product) {
+  byId("shop-sample-title").textContent = product.title;
+  byId("shop-sample").showModal();
+}
+
+function productCard(product) {
+  const item = element("article", "", "shop-product");
+  const photo = element("div", "", "shop-product-image");
+  photo.dataset.image = product.image || "none";
+  if (product.image) {
+    const img = document.createElement("img");
+    img.src = product.image === "tile" ? "/assets/storefront/tile.png" : "/assets/storefront/plaster-wool.png";
+    img.alt = "";
+    photo.append(img);
+  }
+  const title = element("h3", product.title);
+  if (product.mobileTitle) {
+    title.replaceChildren(element("span", product.title, "desktop-title"), element("span", product.mobileTitle, "mobile-title"));
+  }
+  const body = element("div", "", "shop-product-body");
+  body.append(
+    element("p", product.caption, "shop-product-caption"),
+    title,
+    element("p", `${money.format(product.pack_price_kopecks / 100)} / ${product.unit} · ${product.size}`, "shop-product-price"),
+    element("p", `В наличии ${product.stock_packs} ${product.stockUnit}`, "shop-product-stock"),
+  );
+  const choose = button("Выбрать", () => product.sku ? addProduct(product) : selectSample(product));
+  choose.setAttribute("aria-label", `Выбрать: ${product.title}`);
+  item.append(photo, body, choose);
+  return item;
+}
+
+function renderCatalog() {
+  const items = matchingProducts(applied);
+  if (sort === "price-up") items.sort((a, b) => a.pack_price_kopecks - b.pack_price_kopecks);
+  if (sort === "price-down") items.sort((a, b) => b.pack_price_kopecks - a.pack_price_kopecks);
+  if (sort === "name") items.sort((a, b) => a.title.localeCompare(b.title, "ru"));
+  catalog.replaceChildren(...items.map(productCard));
+  byId("shop-catalog-count").textContent = productCount(items.length);
+  byId("shop-catalog-status").textContent = items.length ? "" : "В этом разделе пока нет товаров по выбранным условиям.";
+  for (const control of categoryButtons) control.setAttribute("aria-pressed", String(control.dataset.category === category));
+}
+
+function updateFilterCount() {
+  const count = matchingProducts(new FormData(filterForm)).length;
+  byId("shop-apply-filters").textContent = `Показать ${productCount(count)}`;
+}
+
+filterForm.addEventListener("input", updateFilterCount);
+filterForm.addEventListener("reset", () => queueMicrotask(updateFilterCount));
+filterForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  applied = new FormData(filterForm);
+  const selected = applied.getAll("category");
+  category = selected.length === 1 ? selected[0] : selected.length ? null : "";
+  renderCatalog();
+  byId("shop-filters").close();
+});
+
+for (const control of byId("shop-sort").querySelectorAll("[data-sort]")) {
+  control.addEventListener("click", () => {
+    sort = control.dataset.sort;
+    const sortMenu = byId("shop-sort");
+    for (const option of sortMenu.querySelectorAll("[data-sort]")) option.setAttribute("aria-pressed", String(option === control));
+    sortMenu.open = false;
+    sortMenu.querySelector("summary").focus();
+    renderCatalog();
+  });
+}
+
+byId("shop-cart-open").addEventListener("click", () => basket.showModal());
+byId("shop-sections-open").addEventListener("click", () => sectionsDialog.showModal());
+byId("shop-filters-open").addEventListener("click", () => {
+  for (const input of filterForm.elements) {
+    if (input.type === "checkbox") input.checked = applied.getAll(input.name).includes(input.value);
+    if (input.type === "number") input.value = applied.get(input.name);
+  }
+  updateFilterCount();
+  byId("shop-filters").showModal();
+});
+
+async function loadCatalog() {
+  try {
+    const products = await request("/catalog");
+    const tiles = products.map((product) => {
+      productsBySku.set(product.sku, product);
+      const featured = product.sku === "TILE-GRAY";
+      return {
+        ...product,
+        title: tileNames[product.sku] || product.name,
+        category: "Плитка",
+        caption: product.use_case === "wall" ? "Плитка · для стен" : "Плитка · для пола",
+        unit: "уп.",
+        size: `${decimal.format(product.pack_area_m2)} м²`,
+        stockUnit: "уп.",
+        image: featured ? "tile" : "",
+        featured,
+      };
+    });
+    storefrontProducts = [...tiles, ...samples.map((sample) => ({ ...sample, featured: true }))];
+    renderCatalog();
+  } catch {
+    byId("shop-catalog-status").textContent = "Каталог пока недоступен. Обновите страницу для повторной попытки.";
+  }
+}
 
 aiMode.checked = false;
 loadCatalog();
