@@ -1,0 +1,152 @@
+const byId = (id) => document.getElementById(id);
+const money = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB" });
+const feedback = byId("shop-feedback");
+const catalog = byId("shop-catalog");
+const log = byId("shop-messages");
+const send = byId("shop-chat").querySelector("button");
+let draft = {};
+let quoteId = null;
+let order = null;
+let pending = false;
+
+async function request(path, method = "GET", data) {
+  const options = { method };
+  if (data !== undefined) {
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(data);
+  }
+  const response = await fetch(path, options);
+  if (!response.ok) throw new Error(String(response.status));
+  return response.json();
+}
+
+function element(tag, text, className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function button(label, action) {
+  const node = element("button", label, "secondary");
+  node.type = "button";
+  node.disabled = pending;
+  node.addEventListener("click", action);
+  return node;
+}
+
+function message(text, isBuyer = false) {
+  log.append(element("p", text, isBuyer ? "buyer" : ""));
+  log.scrollTop = log.scrollHeight;
+}
+
+function setBusy(value) {
+  pending = value;
+  const fixed = [send, byId("shop-example"), byId("shop-save"), byId("shop-invoice"), byId("shop-payment")];
+  const dynamic = document.querySelectorAll("#shop-catalog button, #shop-alternatives button");
+  for (const control of [...fixed, ...dynamic]) control.disabled = value;
+}
+
+async function action(work) {
+  if (pending) return;
+  setBusy(true);
+  feedback.textContent = "Обновляем…";
+  try {
+    await work();
+    feedback.textContent = "";
+  } catch {
+    feedback.textContent = "Не удалось выполнить действие. Повторите попытку.";
+  } finally {
+    setBusy(false);
+  }
+}
+
+function showQuote(quote) {
+  const line = quote.requested;
+  const canSave = line.status === "available";
+  byId("shop-quote-details").textContent =
+    `${line.product.name} · нужно ${line.required_packs} уп. · в наличии ${line.product.stock_packs} уп. · ${money.format(line.total_kopecks / 100)}`;
+  byId("shop-alternatives").replaceChildren(...quote.alternatives.map((alternative) =>
+    button(`Выбрать: ${alternative.product.name} · ${money.format(alternative.total_kopecks / 100)}`,
+      () => sendChat(alternative.product.sku, alternative.product.name)),
+  ));
+  if (!canSave && quote.alternatives.length === 0) {
+    byId("shop-alternatives").replaceChildren(element("p", "Подходящей замены в каталоге нет."));
+  }
+  quoteId = canSave ? crypto.randomUUID() : null;
+  byId("shop-save").hidden = !canSave;
+  byId("shop-quote").hidden = false;
+}
+
+async function sendChat(text, displayName = text, onReply = () => {}) {
+  await action(async () => {
+    const reply = await request("/shop/chat", "POST", { message: text, draft });
+    onReply();
+    message(displayName, true);
+    draft = reply.draft;
+    message(reply.message);
+    quoteId = null;
+    byId("shop-quote").hidden = true;
+    if (reply.ready_to_quote) showQuote(await request("/quotes", "POST", draft));
+  });
+}
+
+function updateOrder(result) {
+  order = result;
+  byId("shop-order").hidden = false;
+  byId("shop-order-summary").textContent =
+    `Заказ ${result.id} · ${result.sku} · ${result.packs} уп. · ${money.format(result.total_kopecks / 100)}`;
+  const statusText = {
+    order_created: "Заказ сохранён.",
+    awaiting_payment: "Счёт выставлен. Ожидается оплата.",
+    payment_confirmed: "Оплата подтверждена.",
+  };
+  byId("shop-order-state").textContent = statusText[result.status];
+  byId("shop-invoice").hidden = result.status !== "order_created";
+  byId("shop-payment").hidden = result.status !== "awaiting_payment";
+}
+
+byId("shop-chat").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const field = byId("shop-input");
+  const original = field.value;
+  const text = original.trim();
+  if (!text || pending) return;
+  sendChat(text, text, () => {
+    if (field.value === original) field.value = "";
+  });
+});
+byId("shop-example").addEventListener("click", () => sendChat("Серая плитка на 18 м² с запасом 15%"));
+byId("shop-save").addEventListener("click", () => action(async () => {
+  if (!quoteId) return;
+  updateOrder(await request(`/demo/orders/${quoteId}`, "PUT", draft));
+  quoteId = null;
+  byId("shop-save").hidden = true;
+}));
+byId("shop-invoice").addEventListener("click", () => action(async () => {
+  updateOrder(await request(`/demo/orders/${order.id}/invoice`, "POST"));
+}));
+byId("shop-payment").addEventListener("click", () => action(async () => {
+  updateOrder(await request(`/demo/orders/${order.id}/simulate-payment`, "POST"));
+}));
+
+async function loadCatalog() {
+  const status = byId("shop-catalog-status");
+  try {
+    const products = await request("/catalog");
+    for (const product of products) {
+      const item = element("article", "", "shop-product");
+      item.append(
+        element("h3", product.name),
+        element("p", `${product.pack_area_m2} м² в упаковке · ${money.format(product.pack_price_kopecks / 100)}`),
+        button("Выбрать", () => sendChat(product.sku, product.name)),
+      );
+      catalog.append(item);
+    }
+    status.textContent = "";
+  } catch {
+    status.textContent = "Каталог пока недоступен. Обновите страницу для повторной попытки.";
+  }
+}
+
+loadCatalog();

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .catalog import CATALOG, Product
 from .orders import DemoOrder, create_order, issue_invoice, simulate_payment
+from .shop import AreaM2, ChatReply, ChatRequest, ReservePercent, chat
 
 app = FastAPI(title="PayRescue AI")
 web_dir = Path(__file__).with_name("web")
@@ -21,12 +22,22 @@ def demo_page() -> FileResponse:
     return FileResponse(web_dir / "index.html")
 
 
+@app.get("/shop", include_in_schema=False)
+def shop_page() -> FileResponse:
+    return FileResponse(web_dir / "shop.html")
+
+
+@app.post("/shop/chat")
+def shop_chat(request: ChatRequest) -> ChatReply:
+    return chat(request)
+
+
 class QuoteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     sku: Annotated[str, Field(min_length=1, max_length=64)]
-    area_m2: Annotated[Decimal, Field(gt=0, le=10_000, decimal_places=2)]
-    reserve_percent: Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
+    area_m2: AreaM2
+    reserve_percent: ReservePercent
 
 
 class QuoteLine(BaseModel):

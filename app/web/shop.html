@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
+  <title>Магазин плитки · ReD</title>
+  <link rel="stylesheet" href="/assets/demo.css">
+  <link rel="stylesheet" href="/assets/shop.css">
+  <script src="/assets/shop.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="mode">ReD <span>Демонстрационный режим</span></p>
+      <h1>Магазин плитки<span class="accent">.</span></h1>
+      <a class="shop-link" href="/">Открыть калькулятор</a>
+    </header>
+    <div class="workspace shop-workspace">
+      <section class="panel" aria-labelledby="catalog-title">
+        <h2 id="catalog-title">Каталог</h2>
+        <div id="shop-catalog"></div>
+        <p id="shop-catalog-status" role="status">Загружаем каталог…</p>
+      </section>
+      <section class="panel" aria-labelledby="chat-title">
+        <h2 id="chat-title">Подбор плитки</h2>
+        <div id="shop-messages" role="log" aria-live="polite">
+          <p>Напишите, какую плитку ищете, площадь и запас.</p>
+        </div>
+        <button id="shop-example" class="secondary" type="button">Попробовать пример</button>
+        <form id="shop-chat">
+          <label for="shop-input">Ваш запрос</label>
+          <div class="chat-controls">
+            <input id="shop-input" maxlength="400" placeholder="Например, серая плитка на 18 м²" required>
+            <button type="submit">Отправить</button>
+          </div>
+        </form>
+        <p id="shop-feedback" role="status"></p>
+        <section id="shop-quote" hidden aria-labelledby="shop-quote-title">
+          <h3 id="shop-quote-title">Расчёт корзины</h3>
+          <p id="shop-quote-details"></p>
+          <div id="shop-alternatives"></div>
+          <button type="button" id="shop-save" hidden>Сохранить заказ</button>
+        </section>
+      </section>
+    </div>
+    <section class="panel shop-order" id="shop-order" hidden aria-labelledby="shop-order-title">
+      <h2 id="shop-order-title">Заказ и оплата</h2>
+      <p id="shop-order-summary"></p>
+      <p id="shop-order-state" role="status"></p>
+      <button id="shop-invoice" type="button" hidden>Выставить счёт</button>
+      <button id="shop-payment" type="button" hidden>Подтвердить оплату</button>
+    </section>
+    <footer>Каталог синтетический. Операции оплаты выполняются в демонстрационном режиме.</footer>
+  </main>
+</body>
+</html>

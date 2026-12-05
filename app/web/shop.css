@@ -1,0 +1,18 @@
+.shop-link { color: var(--accent); text-underline-offset: .2em; }
+#shop-catalog { display: grid; gap: .75rem; }
+.shop-product { border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+.shop-product h3, .shop-product p { margin: 0 0 .65rem; }
+.shop-product p { color: var(--muted); line-height: 1.4; }
+.secondary { background: #edf4ee; color: #244e34; border-color: #b7cbbb; }
+.secondary:hover:not(:disabled) { background: #dfece2; }
+#shop-messages { display: grid; gap: .5rem; max-height: 260px; overflow: auto; overflow-wrap: anywhere; }
+#shop-messages p { margin: 0; padding: .65rem .8rem; line-height: 1.4; background: #eef2ed; border-radius: 8px; }
+#shop-messages .buyer { background: #e7eefb; margin-left: 1.25rem; }
+#shop-example, #shop-chat { margin-top: .9rem; }
+.chat-controls { display: flex; flex-wrap: wrap; gap: .5rem; }
+.chat-controls input { flex: 1 1 170px; }
+#shop-quote { border-top: 1px solid var(--border); padding-top: 1rem; }
+#shop-alternatives { display: grid; gap: .5rem; margin-bottom: .65rem; }
+#shop-alternatives:empty, #shop-feedback:empty, #shop-catalog-status:empty { display: none; }
+.shop-order { margin-top: 16px; }
+.shop-order p { overflow-wrap: anywhere; }
