@@ -9,7 +9,6 @@ const catalog = byId("shop-catalog");
 const log = byId("shop-messages");
 const historyPanel = log.parentElement;
 const send = byId("shop-chat").querySelector("button");
-const aiMode = byId("shop-ai");
 const live = location.pathname.startsWith("/live/");
 const shopUrl = live ? "/live/" : "/";
 const cartUrl = live ? "/live/cart" : "/cart";
@@ -230,13 +229,12 @@ function clearQuote() {
   saveCart();
 }
 
-async function sendChat(text, { mode, onReply }) {
+async function sendChat(text, onReply) {
   await action(async () => {
     helper.setAttribute("data-conversation", "");
-    byId("shop-chat-tools").hidden = aiMode.disabled;
     message(text, true);
     const chatDraft = draft.packs === undefined ? draft : {};
-    const reply = await request(chatPath, "POST", { message: text, draft: chatDraft, mode });
+    const reply = await request(chatPath, "POST", { message: text, draft: chatDraft });
     onReply();
     const changed = ["sku", "area_m2", "reserve_percent"].some(
       (field) => (reply.draft[field] ?? null) !== (chatDraft[field] ?? null),
@@ -301,11 +299,8 @@ byId("shop-chat").addEventListener("submit", (event) => {
   const original = field.value;
   const text = original.trim();
   if (!text || pending) return;
-  sendChat(text, {
-    mode: aiMode.checked && !aiMode.disabled ? "ai" : "local",
-    onReply: () => {
-      if (field.value === original) field.value = "";
-    },
+  sendChat(text, () => {
+    if (field.value === original) field.value = "";
   });
 });
 byId("shop-find-alternative").addEventListener("click", () => byId("shop-alternatives").querySelector("button")?.focus());
@@ -388,19 +383,6 @@ byId("shop-quantity").addEventListener("submit", (event) => {
 packsInput.addEventListener("change", () => changeQuantity(packsInput.valueAsNumber));
 byId("shop-quantity-down").addEventListener("click", () => changeQuantity(packsInput.valueAsNumber - 1));
 byId("shop-quantity-up").addEventListener("click", () => changeQuantity(packsInput.valueAsNumber + 1));
-
-async function loadChatConfig() {
-  try {
-    const config = await request(`${chatPath}/config`);
-    if (config.ai_enabled) {
-      aiMode.disabled = false;
-      aiMode.checked = !live;
-      byId("shop-chat-tools").hidden = !helper.hasAttribute("data-conversation");
-    }
-  } catch {
-    aiMode.disabled = true;
-  }
-}
 
 const helpTriggers = document.querySelectorAll(".shop-help-trigger");
 let helpOpener;
@@ -676,13 +658,11 @@ async function loadCatalog() {
   }
 }
 
-aiMode.checked = false;
 byId("shop-checkout-mode").textContent = "Демонстрационная оплата";
 byId("shop-checkout-mode").hidden = live;
 showPage();
 restoreCart();
 loadCatalog();
-loadChatConfig();
 
 if (live) {
   byId("shop-footer").textContent = "Заказы записываются в тестовую 1С. Счета выставляются в тестовом магазине ЮKassa.";

@@ -424,9 +424,6 @@
 #shop-chat input, #shop-chat button { height: 44px; border-radius: 12px; padding: 0 11px; }
 #shop-chat input { background: transparent; border-color: var(--chat-border); }
 #shop-chat input::placeholder { color: var(--chat-placeholder); opacity: 1; }
-#shop-chat-tools { padding: 0 10px 8px; }
-#shop-chat-tools label { display: flex; align-items: center; gap: 6px; margin: 0; font: inherit; }
-#shop-ai { width: auto; min-height: 0; accent-color: var(--accent); }
 #shop-model-status { margin: 4px 0 0; }
 
 @media (max-width: 760px) {

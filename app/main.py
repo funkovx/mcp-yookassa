@@ -38,9 +38,7 @@ def public_ai_enabled() -> bool:
 
 @app.post("/shop/chat")
 def shop_chat(request: ChatRequest) -> ChatReply:
-    if not public_ai_enabled():
-        request = request.model_copy(update={"mode": "local"})
-    return chat(request)
+    return chat(request.model_copy(update={"mode": "ai" if public_ai_enabled() else "local"}))
 
 
 @app.get("/shop/chat/config")
@@ -168,7 +166,7 @@ def live_chat_config() -> dict[str, bool]:
 
 @live_router.post("/chat")
 def live_chat(request: ChatRequest) -> ChatReply:
-    return chat(request)
+    return chat(request.model_copy(update={"mode": "ai" if deepseek_enabled() else "local"}))
 
 
 @live_router.put("/orders/{order_id}")
