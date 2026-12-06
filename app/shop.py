@@ -7,7 +7,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from .catalog import CATALOG
+from .catalog import CATALOG, ORDER_CATALOG
 from .live import charge_ai_attempt
 
 AreaM2 = Annotated[Decimal, Field(gt=0, le=10_000, decimal_places=2)]
@@ -25,9 +25,12 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 _NUMBER = r"(?<![\d.,])(-?\d+(?:[.,]\d{1,2})?)(?![\d.,])"
 _AREA = re.compile(_NUMBER + r"\s*(?:м(?:²|2)|кв\.?\s*м\b|квадрат[а-яё]*)", re.I)
 _PERCENT = re.compile(_NUMBER + r"\s*(?:%|процент[а-яё]*)", re.I)
+_GRAY = r"сер(?:ая|ой|ую|ые|ый|ого|ому|ым|ом)"
+_PORCELAIN = r"керамогранит[а-яё]*"
+_GRAY_PORCELAIN = re.compile(rf"\b(?:{_GRAY}\s+{_PORCELAIN}|{_PORCELAIN}\s+{_GRAY})\b", re.I)
 _ALIASES = {
-    "TILE-GRAY": r"\bсер(?:ая|ой|ую|ые|ый|ого)\b",
-    "TILE-SAND": r"\bпесочн[а-яё]*\b",
+    "TILE-GRAY": rf"\b{_GRAY}\b",
+    "TILE-PORCELAIN": rf"\b{_PORCELAIN}\b",
     "TILE-WALL": r"\b(?:настенн[а-яё]*|бел(?:ая|ой|ую|ые|ый|ого))\b",
 }
 
@@ -42,7 +45,7 @@ class Draft(BaseModel):
     @field_validator("sku")
     @classmethod
     def validate_sku(cls, value: str | None) -> str | None:
-        if value is not None and value not in CATALOG:
+        if value is not None and value not in ORDER_CATALOG:
             raise ValueError("Артикул отсутствует в каталоге")
         return value
 
@@ -88,8 +91,9 @@ def local_fields(text: str, draft: Draft) -> dict[str, str | int] | None:
         fields["reserve_percent"] = 0
 
     explicit_skus = {sku for sku in CATALOG if re.search(rf"\b{re.escape(sku)}\b", text, re.I)}
+    tile_text = _GRAY_PORCELAIN.sub("керамогранит", text)
     matches = explicit_skus or {
-        sku for sku, pattern in _ALIASES.items() if re.search(pattern, text, re.I)
+        sku for sku, pattern in _ALIASES.items() if re.search(pattern, tile_text, re.I)
     }
     if len(matches) > 1:
         return None
@@ -191,7 +195,7 @@ def local_chat(request: ChatRequest) -> ChatReply:
         return ChatReply(draft=request.draft, message="Проверьте площадь и запас. Площадь должна быть больше нуля, запас — от 0 до 100%.", ready_to_quote=False, source="local")
 
     if draft.sku is None:
-        message = "Какую плитку выбрать: серую или песочную для пола либо белую для стен?"
+        message = "Какую плитку выбрать: серую для пола, серый керамогранит или белую для стен?"
     elif draft.area_m2 is None:
         message = "Какую площадь нужно покрыть, в м²?"
     elif draft.reserve_percent is None:

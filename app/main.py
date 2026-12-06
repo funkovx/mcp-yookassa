@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import live, manager
-from .catalog import CATALOG, Product
+from .catalog import CATALOG, ORDER_CATALOG, Product
 from .orders import DemoOrder, create_order, issue_invoice, simulate_payment
 from .shop import AreaM2, ChatReply, ChatRequest, ReservePercent, chat, deepseek_enabled
 
@@ -90,7 +90,7 @@ def read_catalog() -> list[Product]:
 
 @app.post("/quotes")
 def create_quote(request: QuoteRequest) -> QuoteResponse:
-    product = CATALOG.get(request.sku)
+    product = ORDER_CATALOG.get(request.sku)
     if product is None:
         raise HTTPException(status_code=404, detail="Артикул не найден в каталоге")
 
