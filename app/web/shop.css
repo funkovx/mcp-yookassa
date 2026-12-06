@@ -199,6 +199,7 @@
   background-size: 300% auto;
   background-repeat: no-repeat;
 }
+.shop-product-image[data-catalog-photo="sand-tile"] { background-position: left var(--photo-inset); }
 .shop-product-image[data-catalog-photo="gray-porcelain"] {
   background-image: url("storefront/gray-porcelain.jpg");
   background-position: center;

@@ -7,7 +7,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from .catalog import CATALOG
+from .catalog import CATALOG, ORDER_CATALOG
 from .live import charge_ai_attempt
 
 AreaM2 = Annotated[Decimal, Field(gt=0, le=10_000, decimal_places=2)]
@@ -30,7 +30,7 @@ _PORCELAIN = r"керамогранит[а-яё]*"
 _GRAY_PORCELAIN = re.compile(rf"\b(?:{_GRAY}\s+{_PORCELAIN}|{_PORCELAIN}\s+{_GRAY})\b", re.I)
 _ALIASES = {
     "TILE-GRAY": rf"\b{_GRAY}\b",
-    "TILE-SAND": rf"\b{_PORCELAIN}\b",
+    "TILE-PORCELAIN": rf"\b{_PORCELAIN}\b",
     "TILE-WALL": r"\b(?:настенн[а-яё]*|бел(?:ая|ой|ую|ые|ый|ого))\b",
 }
 
@@ -45,7 +45,7 @@ class Draft(BaseModel):
     @field_validator("sku")
     @classmethod
     def validate_sku(cls, value: str | None) -> str | None:
-        if value is not None and value not in CATALOG:
+        if value is not None and value not in ORDER_CATALOG:
             raise ValueError("Артикул отсутствует в каталоге")
         return value
 

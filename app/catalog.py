@@ -18,10 +18,16 @@ CATALOG = {
     for product in (
         Product("TILE-GRAY", "Серая противоскользящая плитка", "wet_floor",
                 Decimal("1.44"), 175_000, 12),
-        # Сохраняем артикул, используемый в сохранённых заказах и при поиске номенклатуры в 1С.
-        Product("TILE-SAND", "Серый керамогранит", "wet_floor",
+        Product("TILE-PORCELAIN", "Серый керамогранит", "wet_floor",
                 Decimal("1.20"), 146_000, 24),
         Product("TILE-WALL", "Белая настенная плитка", "wall",
                 Decimal("1.50"), 125_000, 40),
     )
+}
+
+# Песочная плитка нужна для сохранённых заказов и ранее рассчитанных корзин.
+ORDER_CATALOG = {
+    **CATALOG,
+    "TILE-SAND": Product("TILE-SAND", "Песочная противоскользящая плитка", "wet_floor",
+                         Decimal("1.20"), 146_000, 24),
 }

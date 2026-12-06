@@ -450,7 +450,8 @@ const samples = [
 ];
 const tileCards = {
   "TILE-GRAY": { title: "Серая плитка", image: "tile" },
-  "TILE-SAND": { title: "Серый керамогранит", photo: "gray-porcelain" },
+  "TILE-SAND": { title: "Песочная плитка", photo: "sand-tile" },
+  "TILE-PORCELAIN": { title: "Серый керамогранит", photo: "gray-porcelain" },
   "TILE-WALL": { title: "Белая плитка", photo: "white-tile" },
 };
 const filterForm = byId("shop-filter-form");

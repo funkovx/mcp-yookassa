@@ -10,7 +10,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
 
 from . import integrations as api
-from .catalog import CATALOG
+from .catalog import ORDER_CATALOG
 from .orders import connect
 
 basic = HTTPBasic(auto_error=False, realm="ReD demo")
@@ -124,7 +124,7 @@ def issue_invoice(order_id):
         if not reserved.rowcount:
             raise HTTPException(409, "Счёт требует сверки. Повторное выставление недоступно.")
         try:
-            invoice = api.create_invoice(order_id, CATALOG[order["sku"]], order["packs"], order["total_kopecks"], call=mcp_call)
+            invoice = api.create_invoice(order_id, ORDER_CATALOG[order["sku"]], order["packs"], order["total_kopecks"], call=mcp_call)
         except api.RequestNotSent as error:
             db.execute("UPDATE live_orders SET status = 'order_created' WHERE id = ?", (order_id,))
             raise HTTPException(503, "Соединение с ЮKassa прервалось до отправки. Попробуйте позже.") from error

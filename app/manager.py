@@ -9,7 +9,7 @@ from fastapi.security import HTTPBasicCredentials
 from pydantic import BaseModel
 
 from . import integrations, live
-from .catalog import CATALOG
+from .catalog import ORDER_CATALOG
 
 
 def authorize(request: Request, credentials: HTTPBasicCredentials | None = Depends(live.basic)):
@@ -34,7 +34,7 @@ def list_orders():
     with closing(database()) as db:
         return [
             dict(row) | {
-                "product_name": CATALOG[row["sku"]].name,
+                "product_name": ORDER_CATALOG[row["sku"]].name,
                 "invoice_url": integrations.invoice_url(row["invoice_url"]),
             }
             for row in db.execute("""
