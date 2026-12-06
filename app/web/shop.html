@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="only light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'">
   <title>Стройматериалы · ReD</title>
   <link rel="stylesheet" href="/assets/demo.css">
-  <link rel="stylesheet" href="/assets/shop.css">
-  <script src="/assets/shop.js" defer></script>
+  <link rel="stylesheet" href="/assets/shop.css?v=shop-chat-fixed">
+  <script src="/assets/shop.js?v=shop-chat-fixed" defer></script>
 </head>
 <body class="storefront">
   <main>
@@ -160,9 +161,6 @@
       <input id="shop-input" maxlength="400" placeholder="Напишите сообщение…" aria-label="Ваше сообщение" required autofocus>
       <button type="submit">Отправить</button>
     </form>
-    <div id="shop-chat-tools" hidden>
-      <label><input id="shop-ai" type="checkbox" disabled> Ответы ИИ</label>
-    </div>
   </dialog>
 
   <dialog class="shop-drawer" id="shop-sample" aria-labelledby="shop-sample-title">
@@ -170,7 +168,7 @@
       <h2 id="shop-sample-title"></h2>
       <form method="dialog"><button class="shop-close" aria-label="Закрыть карточку">×</button></form>
     </div>
-    <p>Это демонстрационный товар. Сейчас в магазине можно оформить заказ на плитку.</p>
+    <p id="shop-sample-description"></p>
   </dialog>
 </body>
 </html>
