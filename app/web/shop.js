@@ -89,7 +89,9 @@ async function request(path, method = "GET", data) {
     options.headers = { "Content-Type": "application/json" };
     options.body = JSON.stringify(data);
   }
-  const response = await fetch(path, options);
+  const response = await fetch(path, options).catch(() => {
+    throw new Error("Не удалось связаться с магазином. Попробуйте ещё раз.");
+  });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(typeof body.detail === "string" ? body.detail : "Не удалось выполнить действие.");
@@ -142,7 +144,7 @@ async function action(work, status = feedback) {
 }
 
 function cartName(product) {
-  return tileCards[product.sku]?.title ?? product.name;
+  return productCards[product.sku]?.title ?? product.name;
 }
 
 function packageCount(count) {
@@ -153,7 +155,8 @@ function updateCartSummary() {
   const line = currentQuote?.requested;
   const summaryLine = line || order;
   const isShortage = line?.status === "insufficient_stock";
-  byId("shop-basket-title").textContent = isShortage && !order ? "Расчёт плитки" : "Корзина";
+  const quoteTitle = line?.product.pack_area_m2 === null ? "Расчёт товара" : "Расчёт плитки";
+  byId("shop-basket-title").textContent = isShortage && !order ? quoteTitle : "Корзина";
   byId("shop-cart-total-title").textContent = isShortage ? "Справочная сумма" : "Итого";
   byId("shop-basket-empty").hidden = Boolean(summaryLine);
   byId("shop-cart-summary").hidden = !summaryLine;
@@ -174,16 +177,21 @@ function showQuote(quote, id = quote.requested.status === "available" ? crypto.r
     element("dt", canSave ? "Расчётная сумма" : "Цена за нужное количество"),
     element("dd", money.format(line.total_kopecks / 100)),
   );
-  const area = `${decimal.format(draft.area_m2)} м²`;
-  const reserve = Number(draft.reserve_percent);
+  const card = productCards[line.product.sku] || {};
+  let size = card.size;
+  if (line.product.pack_area_m2 !== null) {
+    const area = `${decimal.format(draft.area_m2)} м²`;
+    const reserve = Number(draft.reserve_percent);
+    size = reserve ? `${area} + ${reserve}% запаса` : area;
+  }
   const details = byId("shop-quote-details");
   details.replaceChildren(
     element("p", `Арт. ${line.product.sku}`, "shop-cart-article"),
     element("h3", cartName(line.product)),
-    element("p", reserve ? `${area} + ${reserve}% запаса` : area, "shop-cart-meta"),
+    element("p", size, "shop-cart-meta"),
     stats,
   );
-  byId("shop-cart-image").replaceChildren(productPhoto(tileCards[line.product.sku] || {}));
+  byId("shop-cart-image").replaceChildren(productPhoto(card));
   if (!canSave) {
     const shortage = line.required_packs - line.product.stock_packs;
     details.append(element("p", `Не хватает ${packageCount(shortage)}`, "shop-shortage"));
@@ -227,14 +235,15 @@ async function sendChat(text, { mode, onReply }) {
     helper.setAttribute("data-conversation", "");
     byId("shop-chat-tools").hidden = aiMode.disabled;
     message(text, true);
-    const reply = await request(chatPath, "POST", { message: text, draft, mode });
+    const chatDraft = draft.packs === undefined ? draft : {};
+    const reply = await request(chatPath, "POST", { message: text, draft: chatDraft, mode });
     onReply();
     const changed = ["sku", "area_m2", "reserve_percent"].some(
-      (field) => (reply.draft[field] ?? null) !== (draft[field] ?? null),
+      (field) => (reply.draft[field] ?? null) !== (chatDraft[field] ?? null),
     );
-    draft = reply.draft;
     message(reply.message);
     if (!changed && !reply.ready_to_quote) return;
+    draft = reply.draft;
     clearQuote();
     if (reply.ready_to_quote) {
       const quote = await request("/quotes", "POST", draft);
@@ -343,14 +352,19 @@ function setCartDraft(nextDraft) {
   });
 }
 
+function quoteForQuantity(product, packs) {
+  if (product.pack_area_m2 === null) return { sku: product.sku, packs };
+  return {
+    sku: product.sku,
+    area_m2: (Number(product.pack_area_m2) * packs).toFixed(2),
+    reserve_percent: 0,
+  };
+}
+
 function addProduct(product) {
   const count = currentQuote?.requested.product.sku === product.sku ? currentQuote.requested.required_packs + 1 : 1;
   navigateShop(cartUrl);
-  return setCartDraft({
-    sku: product.sku,
-    area_m2: (Number(product.pack_area_m2) * count).toFixed(2),
-    reserve_percent: 0,
-  });
+  return setCartDraft(quoteForQuantity(product, count));
 }
 
 function changeQuantity(packs) {
@@ -361,11 +375,7 @@ function changeQuantity(packs) {
     feedback.textContent = "Введите количество от 1 до 1000 упаковок.";
     return;
   }
-  return setCartDraft({
-    sku: line.product.sku,
-    area_m2: (Number(line.product.pack_area_m2) * packs).toFixed(2),
-    reserve_percent: 0,
-  }).finally(() => {
+  return setCartDraft(quoteForQuantity(line.product, packs)).finally(() => {
     packsInput.value = currentQuote.requested.required_packs;
   });
 }
@@ -448,10 +458,13 @@ const samples = [
   { title: "Цемент М500", category: "Сухие смеси", caption: "Сухие смеси",
     pack_price_kopecks: 52000, unit: "мешок", size: "25 кг", stock_packs: 32, stockUnit: "мешка", photo: "cement" },
 ];
-const tileCards = {
+const productCards = {
   "TILE-GRAY": { title: "Серая плитка", image: "tile" },
   "TILE-SAND": { title: "Песочная плитка", photo: "sand-tile" },
   "TILE-WALL": { title: "Белая плитка", photo: "white-tile" },
+  "TILE-GROUT": { category: "Сухие смеси", caption: "Сухие смеси · для швов", size: "2 кг", productPhoto: "tile-grout.jpg" },
+  "TILE-ADHESIVE": { category: "Сухие смеси", caption: "Сухие смеси · для укладки", unit: "мешок", stockUnit: "мешка",
+    size: "25 кг", productPhoto: "tile-adhesive.jpg" },
 };
 const filterForm = byId("shop-filter-form");
 const sectionsDialog = byId("shop-sections");
@@ -529,6 +542,9 @@ function productCount(count) {
 
 function selectSample(product) {
   byId("shop-sample-title").textContent = product.title;
+  byId("shop-sample-description").textContent = product.sku
+    ? "Этот товар можно оформить через демонстрационную корзину на публичной витрине."
+    : "Это демонстрационный товар, доступный для просмотра.";
   byId("shop-sample").showModal();
 }
 
@@ -539,6 +555,13 @@ function productPhoto(product) {
     photo.dataset.image = product.image;
     const img = document.createElement("img");
     img.src = product.image === "tile" ? "/assets/storefront/tile.png" : "/assets/storefront/plaster-wool.png";
+    img.alt = "";
+    photo.append(img);
+  }
+  if (product.productPhoto) {
+    photo.dataset.productPhoto = "";
+    const img = document.createElement("img");
+    img.src = `/assets/storefront/${product.productPhoto}`;
     img.alt = "";
     photo.append(img);
   }
@@ -558,8 +581,9 @@ function productCard(product) {
     element("p", `${money.format(product.pack_price_kopecks / 100)} / ${product.unit} · ${product.size}`, "shop-product-price"),
     element("p", `В наличии ${product.stock_packs} ${product.stockUnit}`, "shop-product-stock"),
   );
-  const actionLabel = product.sku ? "В корзину" : "Подробнее";
-  const productAction = button(actionLabel, () => product.sku ? addProduct(product) : selectSample(product));
+  const orderable = product.sku && (!live || product.pack_area_m2 !== null);
+  const actionLabel = orderable ? "В корзину" : "Подробнее";
+  const productAction = button(actionLabel, () => orderable ? addProduct(product) : selectSample(product));
   productAction.setAttribute("aria-label", `${actionLabel}: ${product.title}`);
   item.append(productPhoto(product), body, productAction);
   return item;
@@ -629,21 +653,21 @@ byId("shop-filters-open").addEventListener("click", () => {
 
 async function loadCatalog() {
   try {
-    const products = await request("/catalog");
-    const tiles = products.map((product) => ({
+    const products = await request("/shop/catalog");
+    const cards = products.map((product) => ({
         ...product,
         title: product.name,
         category: "Плитка",
         caption: product.use_case === "wall" ? "Плитка · для стен" : "Плитка · для пола",
         unit: "уп.",
-        size: `${decimal.format(product.pack_area_m2)} м²`,
+        size: product.pack_area_m2 === null ? "" : `${decimal.format(product.pack_area_m2)} м²`,
         stockUnit: "уп.",
-        ...tileCards[product.sku],
+        ...productCards[product.sku],
     }));
     storefrontProducts = [
-      ...tiles.filter((tile) => tile.sku === "TILE-GRAY"),
+      ...cards.filter((product) => product.sku === "TILE-GRAY"),
       ...samples.slice(0, 2),
-      ...tiles.filter((tile) => tile.sku !== "TILE-GRAY"),
+      ...cards.filter((product) => product.sku !== "TILE-GRAY"),
       ...samples.slice(2),
     ];
     renderCatalog();
